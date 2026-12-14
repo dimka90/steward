@@ -446,9 +446,12 @@ window.MoreView = (() => {
           </div>
         </div>
 
-        <div class="h"><span>Reminders & Data Safety</span></div>
+        <div class="h"><span>Install, Reminders & Data Safety</span></div>
         <div class="card pad">
-          <button class="btn primary block" id="setCalBtn" style="margin-bottom:10px">${Icons("clock", 16)} Add Daily Reminders to Calendar (.ics)</button>
+          <button class="btn primary block" id="installBtn">Install on this phone</button>
+          <p class="note hidden" id="installHelp" style="margin-bottom:4px"></p>
+          <div style="height:10px"></div>
+          <button class="btn block" id="setCalBtn" style="margin-bottom:10px">${Icons("clock", 16)} Add Daily Reminders to Calendar (.ics)</button>
           <div class="two" style="margin-top:0">
             <button class="btn" id="exportBtn">${Icons("download", 16)} Export JSON</button>
             <button class="btn" id="importBtn">${Icons("upload", 16)} Restore JSON</button>
@@ -503,6 +506,8 @@ window.MoreView = (() => {
       }
     });
 
+    root.querySelector("#installBtn").addEventListener("click", () => app.triggerInstall());
+    app.syncInstallBtn();
     root.querySelector("#setCalBtn").addEventListener("click", () => Timers.downloadCalendarReminders());
 
     root.querySelector("#exportBtn").addEventListener("click", () => {

@@ -2,6 +2,58 @@
   let tab = "today";
   let subPage = null;
   let unlocked = false;
+  let installPrompt = null;
+
+  const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const wasInstalled = () => { try { return localStorage.getItem("steward.installed") === "1"; } catch { return false; } };
+
+  const syncInstallBtn = () => {
+    const btn = document.getElementById("installBtn");
+    const help = document.getElementById("installHelp");
+    if (!btn) return;
+    if (isStandalone() || wasInstalled()) {
+      btn.textContent = isStandalone() ? "Installed ✓" : "Installed ✓ · open from your home screen";
+      btn.disabled = true;
+      if (help) help.classList.add("hidden");
+    } else {
+      btn.textContent = "Install on this phone";
+      btn.disabled = false;
+    }
+  };
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    try { localStorage.removeItem("steward.installed"); } catch {}
+    syncInstallBtn();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    try { localStorage.setItem("steward.installed", "1"); } catch {}
+    UI.toast("Steward installed!");
+    syncInstallBtn();
+  });
+
+  const triggerInstall = async () => {
+    if (installPrompt) {
+      const p = installPrompt;
+      installPrompt = null;
+      try {
+        p.prompt();
+        await p.userChoice;
+      } catch {}
+      syncInstallBtn();
+      return;
+    }
+    const help = document.getElementById("installHelp");
+    if (!help) return;
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    help.textContent = isIOS
+      ? "In Safari: tap the Share button at the bottom, then tap Add to Home Screen."
+      : "In Chrome: tap the ⋮ menu in the top corner, then tap Install app (or Add to Home screen).";
+    help.classList.remove("hidden");
+  };
 
   const titles = {
     today: "Today",
@@ -97,6 +149,8 @@
       window.scrollTo({ top: 0, behavior: "instant" });
     },
     toggleTheme,
+    triggerInstall,
+    syncInstallBtn,
     render(opts = {}) {
       const st = Store.get();
       const header = document.getElementById("appHeader");
