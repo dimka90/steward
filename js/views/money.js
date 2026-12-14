@@ -107,17 +107,19 @@ window.MoneyView = (() => {
           <div class="card" style="margin-top:10px">
             ${st.transactions.length === 0
               ? `<div class="empty">No splits or expenses logged yet. Tap <b>+ Split Income</b> above.</div>`
-              : st.transactions.slice(0, 6).map((tx) => `
-                <div class="row">
+              : st.transactions.slice(0, 12).map((tx) => `
+                <div class="row tap" data-tx="${UI.esc(tx.id)}">
                   <div class="ico-box ${tx.type === "in" ? "ok" : "warn"}">${Icons(tx.type === "in" ? "split" : "wallet", 16)}</div>
                   <div class="what">
                     <b>${UI.esc(tx.label)}</b>
                     <span class="clamp1">${UI.fmtDate(tx.date)}${tx.note ? ` · ${UI.esc(tx.note)}` : ""}</span>
                   </div>
                   <b class="tnum" style="font-size:13.5px;color:${tx.type === "in" ? "var(--ok)" : "var(--ink)"}">${tx.type === "in" ? "+" : "-"}${hide ? "****" : UI.fmtNGN(tx.amount)}</b>
+                  <span class="chev">${Icons("chev", 15)}</span>
                 </div>
               `).join("")}
           </div>
+          ${st.transactions.length > 0 ? `<p class="note">Tap any entry to edit or delete &amp; undo its balance change.</p>` : ""}
         `}
       </div>
     `;
@@ -152,6 +154,13 @@ window.MoneyView = (() => {
       row.addEventListener("click", () => {
         const pocket = Store.get().pockets.find((p) => p.id === row.dataset.pocket);
         if (pocket) openPocketManageSheet(pocket, app);
+      });
+    });
+
+    root.querySelectorAll("[data-tx]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const tx = Store.get().transactions.find((t) => t.id === row.dataset.tx);
+        if (tx) openTxEditSheet(tx, app);
       });
     });
 
@@ -241,11 +250,18 @@ window.MoneyView = (() => {
         if (res.ngn <= 0) return UI.toast("Enter an amount greater than 0");
         const src = body.querySelector("#spSrc").value.trim() || "Income split";
         Store.update((s) => {
+          const deltas = [];
           const tp = s.pockets.find((p) => p.isTithe);
-          if (tp) tp.balance += res.tithe;
+          if (tp) {
+            tp.balance += res.tithe;
+            deltas.push({ pocketId: tp.id, delta: res.tithe });
+          }
           res.lines.forEach((l) => {
             const pk = s.pockets.find((p) => p.id === l.id);
-            if (pk) pk.balance += l.amount;
+            if (pk) {
+              pk.balance += l.amount;
+              deltas.push({ pocketId: pk.id, delta: l.amount });
+            }
           });
           s.transactions.unshift({
             id: UI.uid("tx"),
@@ -253,7 +269,8 @@ window.MoneyView = (() => {
             date: UI.todayKey(),
             amount: res.ngn,
             label: src,
-            note: `Tithe ${UI.fmtNGN(res.tithe)} + split across ${res.lines.length} pockets`
+            note: `Tithe ${UI.fmtNGN(res.tithe)} + split across ${res.lines.length} pockets`,
+            deltas
           });
         });
         close();
@@ -271,10 +288,11 @@ window.MoneyView = (() => {
       </div>
       <p class="sheet-sub">Current balance: <b class="tnum" style="color:var(--ink)">${UI.fmtNGN(pocket.balance)}</b></p>
       <div class="seg" style="margin-bottom:8px">
-        <button class="on" data-dir="out">${pocket.isTithe ? "Record Tithe Paid" : "Record Spend / Out"}</button>
+        <button class="on" data-dir="out">${pocket.isTithe ? "Tithe Paid" : "Spend / Out"}</button>
         <button data-dir="in">Add Deposit</button>
+        <button data-dir="set">Set Exact</button>
       </div>
-      <label class="label">Amount (₦)</label>
+      <label class="label" id="pmAmtLbl">Amount (₦)</label>
       <input class="field tnum" id="pmAmt" type="number" inputmode="decimal" placeholder="e.g. 25000" />
       <label class="label">Note</label>
       <input class="field" id="pmNote" placeholder="${pocket.isTithe ? "e.g. Sunday Tithe transfer" : "e.g. Monthly groceries / JEDC lights"}" />
@@ -284,11 +302,20 @@ window.MoneyView = (() => {
       </div>
     `, (body, close) => {
       let dir = "out";
+      const amtInput = body.querySelector("#pmAmt");
+      const amtLbl = body.querySelector("#pmAmtLbl");
       body.querySelectorAll("[data-dir]").forEach((btn) => {
         btn.addEventListener("click", () => {
           dir = btn.dataset.dir;
           body.querySelectorAll("[data-dir]").forEach((b) => b.classList.remove("on"));
           btn.classList.add("on");
+          if (dir === "set") {
+            amtLbl.textContent = "New exact balance (₦ — enter 0 to clear)";
+            amtInput.value = pocket.balance;
+          } else {
+            amtLbl.textContent = "Amount (₦)";
+            amtInput.value = "";
+          }
         });
       });
       body.querySelector("#pmEdit").addEventListener("click", () => {
@@ -297,24 +324,102 @@ window.MoneyView = (() => {
       });
       body.querySelector("#pmCancel").addEventListener("click", close);
       body.querySelector("#pmSave").addEventListener("click", () => {
-        const amt = Math.round(Number(body.querySelector("#pmAmt").value) || 0);
+        const raw = body.querySelector("#pmAmt").value;
+        const amt = Math.max(0, Math.round(Number(raw) || 0));
         const note = body.querySelector("#pmNote").value.trim();
-        if (amt <= 0) return UI.toast("Enter a valid amount");
+        if (dir !== "set" && amt <= 0) return UI.toast("Enter a valid amount");
+        if (dir === "set" && raw.trim() === "") return UI.toast("Enter a balance (or 0)");
         Store.update((s) => {
           const pk = s.pockets.find((p) => p.id === pocket.id);
           if (!pk) return;
-          pk.balance = dir === "in" ? pk.balance + amt : Math.max(0, pk.balance - amt);
-          s.transactions.unshift({
-            id: UI.uid("tx"),
-            type: dir,
-            date: UI.todayKey(),
-            amount: amt,
-            label: `${pocket.name}${dir === "out" ? (pocket.isTithe ? " paid" : " spend") : " deposit"}`,
-            note
-          });
+          const prev = Number(pk.balance) || 0;
+          const next = dir === "set" ? amt : dir === "in" ? prev + amt : Math.max(0, prev - amt);
+          const diff = next - prev;
+          pk.balance = next;
+          if (diff !== 0) {
+            s.transactions.unshift({
+              id: UI.uid("tx"),
+              type: diff > 0 ? "in" : "out",
+              date: UI.todayKey(),
+              amount: Math.abs(diff),
+              label: dir === "set" ? `${pocket.name} adjusted` : `${pocket.name}${dir === "out" ? (pocket.isTithe ? " paid" : " spend") : " deposit"}`,
+              note,
+              pocketId: pk.id,
+              deltas: [{ pocketId: pk.id, delta: diff }]
+            });
+          }
         });
         close();
         UI.toast("Pocket updated");
+        app.render();
+      });
+    });
+  };
+
+  const openTxEditSheet = (tx, app) => {
+    const canEditSingle = tx.deltas && tx.deltas.length === 1;
+    UI.openSheet(`
+      <h3>Edit or Delete Entry</h3>
+      <p class="sheet-sub">${UI.fmtDate(tx.date)} · ${tx.type === "in" ? "Inflow" : "Outflow"} of <b class="tnum" style="color:var(--ink)">${UI.fmtNGN(tx.amount)}</b></p>
+      <label class="label">Label</label>
+      <input class="field" id="txLabel" value="${UI.esc(tx.label)}" />
+      ${canEditSingle ? `
+        <label class="label">Amount (₦ — updates pocket balance automatically)</label>
+        <input class="field tnum" id="txAmt" type="number" min="0" value="${tx.amount}" />
+      ` : ""}
+      <label class="label">Note</label>
+      <input class="field" id="txNote" value="${UI.esc(tx.note || "")}" />
+      <div class="two">
+        <button class="btn danger" id="txDel">Delete &amp; Undo</button>
+        <button class="btn primary" id="txSave">Save changes</button>
+      </div>
+    `, (body, close) => {
+      body.querySelector("#txDel").addEventListener("click", async () => {
+        const ok = await UI.confirm({
+          title: "Delete & undo this entry?",
+          text: tx.deltas && tx.deltas.length
+            ? `This removes "${tx.label}" and reverses its ${UI.fmtNGN(tx.amount)} balance change across your pocket(s).`
+            : `Remove "${tx.label}" from your activity history? (You can also edit pocket balances directly.)`,
+          yes: "Delete & Undo",
+          danger: true
+        });
+        if (!ok) return;
+        Store.update((s) => {
+          const target = s.transactions.find((t) => t.id === tx.id);
+          if (target && Array.isArray(target.deltas)) {
+            target.deltas.forEach((d) => {
+              const pk = s.pockets.find((p) => p.id === d.pocketId);
+              if (pk) pk.balance = Math.max(0, (Number(pk.balance) || 0) - d.delta);
+            });
+          }
+          s.transactions = s.transactions.filter((t) => t.id !== tx.id);
+        });
+        close();
+        UI.toast("Entry deleted & balance reversed");
+        app.render();
+      });
+
+      body.querySelector("#txSave").addEventListener("click", () => {
+        const label = body.querySelector("#txLabel").value.trim() || tx.label;
+        const note = body.querySelector("#txNote").value.trim();
+        const newAmt = canEditSingle ? Math.max(0, Math.round(Number(body.querySelector("#txAmt").value) || 0)) : tx.amount;
+        Store.update((s) => {
+          const target = s.transactions.find((t) => t.id === tx.id);
+          if (!target) return;
+          if (canEditSingle && newAmt !== target.amount) {
+            const oldDelta = target.deltas[0].delta;
+            const sign = oldDelta >= 0 ? 1 : -1;
+            const newDelta = sign * newAmt;
+            const pk = s.pockets.find((p) => p.id === target.deltas[0].pocketId);
+            if (pk) pk.balance = Math.max(0, (Number(pk.balance) || 0) + (newDelta - oldDelta));
+            target.amount = newAmt;
+            target.deltas[0].delta = newDelta;
+          }
+          target.label = label;
+          target.note = note;
+        });
+        close();
+        UI.toast("Entry updated");
         app.render();
       });
     });

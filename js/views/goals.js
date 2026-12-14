@@ -105,27 +105,49 @@ window.GoalsView = (() => {
         <button class="btn small" id="gfEdit">${Icons("edit", 14)} Edit</button>
       </div>
       <p class="sheet-sub">Saved <b class="tnum" style="color:var(--ink)">${UI.fmtNGN(goal.saved)}</b> of ${UI.fmtNGN(goal.target)} · Remaining ${UI.fmtNGN(rem)}</p>
-      <label class="label">Add savings toward this goal (₦)</label>
+      <div class="seg" style="margin-bottom:8px">
+        <button class="on" data-gmode="add">+ Add</button>
+        <button data-gmode="sub">- Remove</button>
+        <button data-gmode="set">Set Exact</button>
+      </div>
+      <label class="label" id="gfLbl">Add savings toward this goal (₦)</label>
       <input class="field tnum" id="gfAmt" type="number" inputmode="decimal" placeholder="e.g. 100000" />
       <div class="two">
         <button class="btn" id="gfCancel">Cancel</button>
-        <button class="btn primary" id="gfAdd">Add to goal</button>
+        <button class="btn primary" id="gfAdd">Save amount</button>
       </div>
     `, (body, close) => {
+      let mode = "add";
+      const inp = body.querySelector("#gfAmt");
+      const lbl = body.querySelector("#gfLbl");
+      body.querySelectorAll("[data-gmode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          mode = btn.dataset.gmode;
+          body.querySelectorAll("[data-gmode]").forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+          if (mode === "add") { lbl.textContent = "Add savings toward this goal (₦)"; inp.value = ""; }
+          else if (mode === "sub") { lbl.textContent = "Remove amount from saved (₦)"; inp.value = ""; }
+          else { lbl.textContent = "Set exact saved amount (₦ — enter 0 to clear)"; inp.value = goal.saved; }
+        });
+      });
       body.querySelector("#gfEdit").addEventListener("click", () => {
         close();
         setTimeout(() => openGoalEditSheet(goal, app), 60);
       });
       body.querySelector("#gfCancel").addEventListener("click", close);
       body.querySelector("#gfAdd").addEventListener("click", () => {
-        const amt = Math.round(Number(body.querySelector("#gfAmt").value) || 0);
-        if (amt <= 0) return UI.toast("Enter an amount to add");
+        const raw = inp.value;
+        const amt = Math.max(0, Math.round(Number(raw) || 0));
+        if (mode !== "set" && amt <= 0) return UI.toast("Enter an amount greater than 0");
+        if (mode === "set" && raw.trim() === "") return UI.toast("Enter a saved amount (or 0)");
         Store.update((s) => {
           const g = s.goals.find((x) => x.id === goal.id);
-          if (g) g.saved = Math.max(0, (Number(g.saved) || 0) + amt);
+          if (!g) return;
+          const cur = Number(g.saved) || 0;
+          g.saved = mode === "set" ? amt : mode === "add" ? cur + amt : Math.max(0, cur - amt);
         });
         close();
-        UI.toast(`Added ${UI.fmtNGN(amt)} to goal`);
+        UI.toast(mode === "sub" ? `Removed ${UI.fmtNGN(amt)}` : mode === "set" ? `Saved set to ${UI.fmtNGN(amt)}` : `Added ${UI.fmtNGN(amt)}`);
         app.render();
       });
     });
