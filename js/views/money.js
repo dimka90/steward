@@ -1,0 +1,388 @@
+window.MoneyView = (() => {
+  let breakdownOpen = false;
+  let tabMode = "pockets";
+
+  const render = (root, app, opts = {}) => {
+    const st = Store.get();
+    const rate = st.profile.usdRate || 1550;
+    const hide = !!st.profile.hideBalances;
+    const totalBal = st.pockets.reduce((s, p) => s + (Number(p.balance) || 0), 0);
+    const tithePocket = st.pockets.find((p) => p.isTithe);
+    const otherPockets = st.pockets.filter((p) => !p.isTithe);
+    const pctSum = otherPockets.reduce((s, p) => s + (Number(p.pct) || 0), 0);
+
+    const quickPockets = [
+      { id: "pk_tithe", label: "Tithe", icon: "heart", gold: true },
+      { id: "pk_survival", label: "Survival", icon: "wallet" },
+      { id: "pk_health", label: "Health", icon: "shield" },
+      { id: "pk_goals", label: "2027", icon: "target" },
+      { id: "pk_care", label: "Care", icon: "users" }
+    ];
+
+    const floorItems = [
+      ["Food", "₦100k"], ["Data", "₦36k"], ["AI Subs", "₦35k"],
+      ["Lights", "₦20k"], ["Meds", "₦20k"], ["Gas", "₦15k"],
+      ["Gym", "₦15k"], ["Care", "₦60k"], ["Shield", "₦50k"]
+    ];
+
+    root.innerHTML = `
+      <div class="view">
+        <section class="wealth-wrap">
+          <div class="wealth-top">
+            <div>
+              <div class="wealth-lbl">
+                Total Balance
+                <button class="eye-btn" id="moneyEyeBtn" aria-label="Toggle privacy">${Icons(hide ? "eyeOff" : "eye", 15)}</button>
+              </div>
+              <div class="wealth-big tnum">${hide ? "****" : UI.fmtNGN(totalBal)}</div>
+            </div>
+            <div class="wealth-right">
+              <div class="r-lbl">Tithe (${st.tithePct}% First)</div>
+              <div class="r-val tnum">${hide ? "****" : UI.fmtNGN(tithePocket ? tithePocket.balance : 0)} ${Icons("chev", 14)}</div>
+              <div style="margin-top:8px">
+                <button class="wealth-cta" id="splitIncomeBtn">+ Split Income</button>
+              </div>
+            </div>
+          </div>
+          <button class="wealth-dock ${breakdownOpen ? "open" : ""}" id="toggleBreakdownBtn">
+            View Pockets Breakdown ${Icons("chevDown", 15)}
+          </button>
+          ${breakdownOpen ? `
+            <div class="wealth-drop">
+              ${st.pockets.map((p) => `
+                <div class="row" style="padding:8px 14px">
+                  <div class="what"><b>${UI.esc(p.name)}</b></div>
+                  <b class="tnum" style="font-size:13px">${hide ? "****" : UI.fmtNGN(p.balance)}</b>
+                </div>
+              `).join("")}
+              <div class="row" style="padding:8px 14px;background:var(--surface-2)">
+                <div class="what"><span class="tnum" style="margin:0">≈ ${hide ? "****" : UI.fmtUSD(totalBal, rate)} USD at ₦${rate.toLocaleString()}/$</span></div>
+              </div>
+            </div>
+          ` : ""}
+        </section>
+
+        <section class="pocket-strip" aria-label="Quick pocket actions">
+          ${quickPockets.map((qp) => `
+            <button class="pk-pill ${qp.gold ? "gold" : ""}" data-qp="${qp.id}">
+              <span class="pk-ic">${Icons(qp.icon, 19)}</span>
+              ${qp.label}
+            </button>
+          `).join("")}
+        </section>
+
+        <div class="seg" style="margin-top:10px">
+          <button class="${tabMode === "pockets" ? "on" : ""}" data-mtab="pockets">Pockets (${st.pockets.length})</button>
+          <button class="${tabMode === "floor" ? "on" : ""}" data-mtab="floor">Floor ₦387k</button>
+          <button class="${tabMode === "activity" ? "on" : ""}" data-mtab="activity">Activity</button>
+        </div>
+
+        ${tabMode === "pockets" ? `
+          <div class="h" style="margin:12px 0 4px">
+            <span>All Pockets <small>${pctSum}% split</small></span>
+            <button id="addPocketBtn">+ Add pocket</button>
+          </div>
+          <div class="pocket-grid">
+            ${st.pockets.map((p) => `
+              <button class="pk-tile ${p.isTithe ? "tithe" : ""}" data-pocket="${UI.esc(p.id)}">
+                <div class="pt-top">
+                  <span class="pt-name">${UI.esc(p.name.replace(" (Firstfruits)", ""))}</span>
+                  <span class="tag ${p.isTithe ? "gold" : "plain"}">${p.isTithe ? `${st.tithePct}%` : `${p.pct}%`}</span>
+                </div>
+                <div class="pt-val tnum">${hide ? "****" : UI.fmtNGN(p.balance)}</div>
+                <div class="pt-sub">${p.isTithe ? "Firstfruits · Tap" : (p.monthlyTarget ? `Goal ${UI.fmtCompactNGN(p.monthlyTarget)}/mo` : "Tap to manage")}</div>
+              </button>
+            `).join("")}
+          </div>
+        ` : tabMode === "floor" ? `
+          <div class="h" style="margin:12px 0 4px">
+            <span>Monthly Living Floor</span>
+            <small class="tnum">₦387k/mo · ~$250</small>
+          </div>
+          <div class="floor-grid">
+            ${floorItems.map(([k, v]) => `<div class="fl-tile"><span>${k}</span><b class="tnum">${v}</b></div>`).join("")}
+          </div>
+          <p class="note">Never keep all money in one account. Split every inflow the same day it lands.</p>
+        ` : `
+          <div class="card" style="margin-top:10px">
+            ${st.transactions.length === 0
+              ? `<div class="empty">No splits or expenses logged yet. Tap <b>+ Split Income</b> above.</div>`
+              : st.transactions.slice(0, 6).map((tx) => `
+                <div class="row">
+                  <div class="ico-box ${tx.type === "in" ? "ok" : "warn"}">${Icons(tx.type === "in" ? "split" : "wallet", 16)}</div>
+                  <div class="what">
+                    <b>${UI.esc(tx.label)}</b>
+                    <span class="clamp1">${UI.fmtDate(tx.date)}${tx.note ? ` · ${UI.esc(tx.note)}` : ""}</span>
+                  </div>
+                  <b class="tnum" style="font-size:13.5px;color:${tx.type === "in" ? "var(--ok)" : "var(--ink)"}">${tx.type === "in" ? "+" : "-"}${hide ? "****" : UI.fmtNGN(tx.amount)}</b>
+                </div>
+              `).join("")}
+          </div>
+        `}
+      </div>
+    `;
+
+    root.querySelector("#moneyEyeBtn").addEventListener("click", () => {
+      Store.update((s) => { s.profile.hideBalances = !s.profile.hideBalances; });
+      app.render();
+    });
+    root.querySelector("#toggleBreakdownBtn").addEventListener("click", () => {
+      breakdownOpen = !breakdownOpen;
+      render(root, app);
+    });
+    root.querySelector("#splitIncomeBtn").addEventListener("click", () => openSplitSheet(app));
+    const addBtn = root.querySelector("#addPocketBtn");
+    if (addBtn) addBtn.addEventListener("click", () => openPocketEditSheet(null, app));
+
+    root.querySelectorAll("[data-mtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tabMode = btn.dataset.mtab;
+        render(root, app);
+      });
+    });
+
+    root.querySelectorAll("[data-qp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pocket = Store.get().pockets.find((p) => p.id === btn.dataset.qp);
+        if (pocket) openPocketManageSheet(pocket, app);
+      });
+    });
+
+    root.querySelectorAll("[data-pocket]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const pocket = Store.get().pockets.find((p) => p.id === row.dataset.pocket);
+        if (pocket) openPocketManageSheet(pocket, app);
+      });
+    });
+
+    if (opts.openSplit) {
+      setTimeout(() => openSplitSheet(app), 40);
+    }
+  };
+
+  const openSplitSheet = (app) => {
+    const st = Store.get();
+    const rate = st.profile.usdRate || 1550;
+    let currency = "NGN";
+
+    const computePreview = (rawAmt) => {
+      const n = Math.max(0, Number(rawAmt) || 0);
+      const ngn = currency === "USD" ? Math.round(n * rate) : Math.round(n);
+      const tithe = Math.round(ngn * (st.tithePct / 100));
+      const rem = ngn - tithe;
+      const others = st.pockets.filter((p) => !p.isTithe);
+      const pctTotal = others.reduce((s, p) => s + (Number(p.pct) || 0), 0) || 100;
+      const lines = others.map((p) => ({
+        id: p.id,
+        name: p.name,
+        pct: p.pct,
+        amount: Math.round(rem * ((Number(p.pct) || 0) / pctTotal))
+      }));
+      return { ngn, tithe, rem, lines };
+    };
+
+    UI.openSheet(`
+      <h3>Income Splitter</h3>
+      <p class="sheet-sub">Deducts ${st.tithePct}% Tithe Firstfruits first, then splits the remaining ${100 - st.tithePct}% across your pockets.</p>
+      <div class="seg" style="margin-bottom:10px">
+        <button class="on" data-cur="NGN">Naira (₦)</button>
+        <button data-cur="USD">USD ($) @ ₦${rate.toLocaleString()}</button>
+      </div>
+      <label class="label" id="spAmtLabel">Amount received (₦)</label>
+      <input class="field tnum" id="spAmt" type="number" inputmode="decimal" placeholder="e.g. 500000" />
+      <label class="label">Source (optional)</label>
+      <input class="field" id="spSrc" placeholder="e.g. Remote retainer, bounty, 10kobo" />
+      <div class="card compact-list" id="spPreview" style="margin-top:12px"></div>
+      <div class="two sheet-sticky">
+        <button class="btn" id="spCancel">Cancel</button>
+        <button class="btn primary" id="spApply">Apply split</button>
+      </div>
+    `, (body, close) => {
+      const amtInput = body.querySelector("#spAmt");
+      const previewEl = body.querySelector("#spPreview");
+
+      const refresh = () => {
+        const res = computePreview(amtInput.value);
+        if (res.ngn <= 0) {
+          previewEl.innerHTML = `<div class="empty" style="padding:16px">Enter an amount above to preview your exact split.</div>`;
+          return;
+        }
+        previewEl.innerHTML = `
+          <div class="row" style="background:var(--gold-soft)">
+            <div class="what"><b>Tithe (Firstfruits · ${st.tithePct}%)</b><span>Set aside first</span></div>
+            <b class="tnum" style="color:var(--gold)">${UI.fmtNGN(res.tithe)}</b>
+          </div>
+          ${res.lines.map((l) => `
+            <div class="row">
+              <div class="what"><b>${UI.esc(l.name)}</b><span>${l.pct}% of post-tithe</span></div>
+              <b class="tnum">${UI.fmtNGN(l.amount)}</b>
+            </div>
+          `).join("")}
+        `;
+      };
+
+      body.querySelectorAll("[data-cur]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currency = btn.dataset.cur;
+          body.querySelectorAll("[data-cur]").forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+          body.querySelector("#spAmtLabel").textContent = currency === "USD" ? "Amount received ($ USD)" : "Amount received (₦)";
+          amtInput.placeholder = currency === "USD" ? "e.g. 1000" : "e.g. 500000";
+          refresh();
+        });
+      });
+
+      amtInput.addEventListener("input", refresh);
+      refresh();
+
+      body.querySelector("#spCancel").addEventListener("click", close);
+      body.querySelector("#spApply").addEventListener("click", () => {
+        const res = computePreview(amtInput.value);
+        if (res.ngn <= 0) return UI.toast("Enter an amount greater than 0");
+        const src = body.querySelector("#spSrc").value.trim() || "Income split";
+        Store.update((s) => {
+          const tp = s.pockets.find((p) => p.isTithe);
+          if (tp) tp.balance += res.tithe;
+          res.lines.forEach((l) => {
+            const pk = s.pockets.find((p) => p.id === l.id);
+            if (pk) pk.balance += l.amount;
+          });
+          s.transactions.unshift({
+            id: UI.uid("tx"),
+            type: "in",
+            date: UI.todayKey(),
+            amount: res.ngn,
+            label: src,
+            note: `Tithe ${UI.fmtNGN(res.tithe)} + split across ${res.lines.length} pockets`
+          });
+        });
+        close();
+        UI.toast(`Split ${UI.fmtNGN(res.ngn)} cleanly`);
+        app.render();
+      });
+    });
+  };
+
+  const openPocketManageSheet = (pocket, app) => {
+    UI.openSheet(`
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>${UI.esc(pocket.name)}</h3>
+        <button class="btn small" id="pmEdit">${Icons("edit", 14)} Edit</button>
+      </div>
+      <p class="sheet-sub">Current balance: <b class="tnum" style="color:var(--ink)">${UI.fmtNGN(pocket.balance)}</b></p>
+      <div class="seg" style="margin-bottom:8px">
+        <button class="on" data-dir="out">${pocket.isTithe ? "Record Tithe Paid" : "Record Spend / Out"}</button>
+        <button data-dir="in">Add Deposit</button>
+      </div>
+      <label class="label">Amount (₦)</label>
+      <input class="field tnum" id="pmAmt" type="number" inputmode="decimal" placeholder="e.g. 25000" />
+      <label class="label">Note</label>
+      <input class="field" id="pmNote" placeholder="${pocket.isTithe ? "e.g. Sunday Tithe transfer" : "e.g. Monthly groceries / JEDC lights"}" />
+      <div class="two">
+        <button class="btn" id="pmCancel">Cancel</button>
+        <button class="btn primary" id="pmSave">Save entry</button>
+      </div>
+    `, (body, close) => {
+      let dir = "out";
+      body.querySelectorAll("[data-dir]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          dir = btn.dataset.dir;
+          body.querySelectorAll("[data-dir]").forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+        });
+      });
+      body.querySelector("#pmEdit").addEventListener("click", () => {
+        close();
+        setTimeout(() => openPocketEditSheet(pocket, app), 60);
+      });
+      body.querySelector("#pmCancel").addEventListener("click", close);
+      body.querySelector("#pmSave").addEventListener("click", () => {
+        const amt = Math.round(Number(body.querySelector("#pmAmt").value) || 0);
+        const note = body.querySelector("#pmNote").value.trim();
+        if (amt <= 0) return UI.toast("Enter a valid amount");
+        Store.update((s) => {
+          const pk = s.pockets.find((p) => p.id === pocket.id);
+          if (!pk) return;
+          pk.balance = dir === "in" ? pk.balance + amt : Math.max(0, pk.balance - amt);
+          s.transactions.unshift({
+            id: UI.uid("tx"),
+            type: dir,
+            date: UI.todayKey(),
+            amount: amt,
+            label: `${pocket.name}${dir === "out" ? (pocket.isTithe ? " paid" : " spend") : " deposit"}`,
+            note
+          });
+        });
+        close();
+        UI.toast("Pocket updated");
+        app.render();
+      });
+    });
+  };
+
+  const openPocketEditSheet = (pocket, app) => {
+    const isEdit = !!pocket;
+    const isTithe = pocket && pocket.isTithe;
+    UI.openSheet(`
+      <h3>${isEdit ? "Edit Pocket" : "New Money Pocket"}</h3>
+      <p class="sheet-sub">${isTithe ? "Adjust your Firstfruits Tithe percentage or current balance." : "Customize your pocket name, post-tithe split %, and monthly target."}</p>
+      <label class="label">Pocket name</label>
+      <input class="field" id="peName" value="${UI.esc(pocket ? pocket.name : "")}" placeholder="e.g. Emergency / Land Fund" />
+      <div class="two" style="margin-top:0">
+        <div>
+          <label class="label">${isTithe ? "Tithe % (of gross)" : "Split % (of post-tithe)"}</label>
+          <input class="field tnum" id="pePct" type="number" min="0" max="100" value="${isTithe ? Store.get().tithePct : (pocket ? pocket.pct : 10)}" />
+        </div>
+        <div>
+          <label class="label">Current balance (₦)</label>
+          <input class="field tnum" id="peBal" type="number" min="0" value="${pocket ? pocket.balance : 0}" />
+        </div>
+      </div>
+      ${!isTithe ? `
+        <label class="label">Monthly target (₦, optional)</label>
+        <input class="field tnum" id="peTarget" type="number" min="0" value="${pocket ? pocket.monthlyTarget : 0}" />
+      ` : ""}
+      <label class="label">Description / What it covers</label>
+      <input class="field" id="peNote" value="${UI.esc(pocket ? pocket.note : "")}" placeholder="What belongs in this pocket?" />
+      <div class="two">
+        ${isEdit && !isTithe ? `<button class="btn danger" id="peDel">Delete</button>` : `<button class="btn" id="peCancel">Cancel</button>`}
+        <button class="btn primary" id="peSave">${isEdit ? "Save changes" : "Add pocket"}</button>
+      </div>
+    `, (body, close) => {
+      if (isEdit && !isTithe) {
+        body.querySelector("#peDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Delete pocket?", text: `Remove "${pocket.name}" from your money pockets?`, yes: "Delete", danger: true });
+          if (!ok) return;
+          Store.update((s) => { s.pockets = s.pockets.filter((p) => p.id !== pocket.id); });
+          close();
+          UI.toast("Pocket deleted");
+          app.render();
+        });
+      } else {
+        body.querySelector("#peCancel").addEventListener("click", close);
+      }
+      body.querySelector("#peSave").addEventListener("click", () => {
+        const name = body.querySelector("#peName").value.trim();
+        const pct = Math.max(0, Math.min(100, Number(body.querySelector("#pePct").value) || 0));
+        const balance = Math.max(0, Math.round(Number(body.querySelector("#peBal").value) || 0));
+        const note = body.querySelector("#peNote").value.trim();
+        const monthlyTarget = isTithe ? 0 : Math.max(0, Math.round(Number(body.querySelector("#peTarget").value) || 0));
+        if (!name) return UI.toast("Enter a pocket name");
+        Store.update((s) => {
+          if (isEdit) {
+            const pk = s.pockets.find((p) => p.id === pocket.id);
+            if (pk) Object.assign(pk, { name, pct, balance, monthlyTarget, note });
+            if (isTithe) s.tithePct = pct;
+          } else {
+            s.pockets.push({ id: UI.uid("pk"), name, pct, balance, monthlyTarget, isTithe: false, note });
+          }
+        });
+        close();
+        UI.toast(isEdit ? "Pocket saved" : "Pocket created");
+        app.render();
+      });
+    });
+  };
+
+  return { render };
+})();

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Steward</title>
+  <meta name="description" content="Personal offline companion for time, tithe & money pockets, 2027 vision, Lean 4, AI growth, and relationships." />
+  <meta name="theme-color" content="#111214" id="themeColor" />
+  <script>
+    try {
+      const saved = localStorage.getItem("steward.theme");
+      const mode = saved || "dark";
+      if (mode === "dark") {
+        document.documentElement.dataset.theme = "dark";
+        document.getElementById("themeColor").content = "#111214";
+      } else {
+        document.getElementById("themeColor").content = "#f4f7f6";
+      }
+    } catch {}
+  </script>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css?v=12" />
+</head>
+<body>
+  <div class="wrap">
+    <header id="appHeader">
+      <div class="top">
+        <div class="title-wrap">
+          <button class="round hidden" id="backBtn" aria-label="Back"></button>
+          <img class="app-icon hidden" id="appIcon" src="icon-192.png" alt="Steward" width="38" height="38" />
+          <div style="min-width:0">
+            <div class="hello" id="hello"></div>
+            <div class="page-title" id="pageTitle">Today</div>
+          </div>
+        </div>
+        <div class="head-acts">
+          <button class="round" id="themeBtn" aria-label="Toggle dark mode"></button>
+        </div>
+      </div>
+    </header>
+    <main id="main"></main>
+  </div>
+
+  <nav aria-label="Primary navigation">
+    <div class="wrap">
+      <button data-tab="today" class="on"><span data-icon="sun"></span>Today</button>
+      <button data-tab="money"><span data-icon="wallet"></span>Money</button>
+      <button data-tab="goals"><span data-icon="target"></span>2027</button>
+      <button data-tab="learn"><span data-icon="book"></span>Learn</button>
+      <button data-tab="more"><span data-icon="grid"></span>More</button>
+    </div>
+  </nav>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="panel" id="sheetBody"></div>
+  </div>
+
+  <div class="scrim" id="askScrim" style="z-index:40"></div>
+  <div class="ask" id="ask" role="dialog" aria-modal="true">
+    <h3 id="askTitle"></h3>
+    <p id="askText"></p>
+    <div class="two" style="margin-top:0">
+      <button class="btn" id="askNo">Go back</button>
+      <button class="btn primary" id="askYes">Confirm</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <button class="timer-pill hidden" id="timerPill" aria-label="Open running timer">
+    <span class="tp-dot"></span>
+    <span id="tpLabel">Deep Work</span>
+    <b class="tnum" id="tpClock">50:00</b>
+  </button>
+  <button class="update hidden" id="updateBar">
+    <span>New update ready · your data stays safe</span>
+    <b>Tap to refresh</b>
+  </button>
+
+  <script src="js/icons.js?v=12"></script>
+  <script src="js/store.js?v=12"></script>
+  <script src="js/ui.js?v=12"></script>
+  <script src="js/timers.js?v=12"></script>
+  <script src="js/views/today.js?v=12"></script>
+  <script src="js/views/money.js?v=12"></script>
+  <script src="js/views/goals.js?v=12"></script>
+  <script src="js/views/learn.js?v=12"></script>
+  <script src="js/views/more.js?v=12"></script>
+  <script src="js/main.js?v=12"></script>
+</body>
+</html>
