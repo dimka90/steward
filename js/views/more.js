@@ -407,7 +407,6 @@ window.MoreView = (() => {
             ${monthly.map(renderPersonRow).join("")}
           </div>
         ` : ""}
-        <p class="note">Counts reset automatically every Monday (weekly) and 1st of the month (monthly). Tap a circle to tick, or tap a name to edit.</p>
         <div class="cal-sync-row">
           <span>Want phone notifications? Sync a 15m Call Window to your phone calendar.</span>
           <button class="btn small" id="syncCallCalBtn">${Icons("download", 14)} Calendar</button>
