@@ -1,11 +1,55 @@
 window.MoreView = (() => {
+  let peopleTab = "calls";
+  let outreachFilter = "All";
+
+  const periodCount = (p) => {
+    const logs = Array.isArray(p.logs) ? p.logs : [];
+    if (p.cadence === "monthly") {
+      const mk = UI.monthKey();
+      return logs.filter((l) => (l.date || "").slice(0, 7) === mk).length;
+    }
+    const wk = UI.weekKey();
+    return logs.filter((l) => {
+      if (!l.date) return false;
+      return UI.weekKey(new Date(l.date + "T12:00:00")) === wk;
+    }).length;
+  };
+
+  const getCallSummary = (st) => {
+    const calls = st.calls || { people: [], promises: [] };
+    const people = calls.people || [];
+    const promises = calls.promises || [];
+    let weeklyDone = 0, weeklyTarget = 0, monthlyDone = 0, monthlyTarget = 0;
+    const duePeople = [];
+    people.forEach((p) => {
+      const t = Math.max(1, Number(p.target) || 1);
+      const c = periodCount(p);
+      const capped = Math.min(c, t);
+      if (p.cadence === "monthly") {
+        monthlyDone += capped;
+        monthlyTarget += t;
+      } else {
+        weeklyDone += capped;
+        weeklyTarget += t;
+      }
+      if (c < t) duePeople.push({ person: p, done: c, target: t });
+    });
+    duePeople.sort((a, b) => {
+      if (a.person.cadence !== b.person.cadence) return a.person.cadence === "weekly" ? -1 : 1;
+      return (a.done / a.target) - (b.done / b.target);
+    });
+    return { weeklyDone, weeklyTarget, monthlyDone, monthlyTarget, promises, duePeople };
+  };
+
   const renderHub = (root, app) => {
     const st = Store.get();
     const wk = UI.weekKey();
     const wc = st.weeklyChecks[wk] || {};
     const weekTicks = ["date", "visit", "sundaySchool", "network"].filter((k) => wc[k]).length;
     const openTopics = st.together.topics.filter((t) => !t.discussed).length;
-    const sentThisWeek = st.outreach.length;
+    const sentThisWeek = st.outreach.filter((o) => o.status !== "Planned" && o.date && UI.weekKey(new Date(o.date + "T12:00:00")) === wk).length;
+    const cs = getCallSummary(st);
+    const callSub = `${cs.weeklyDone}/${cs.weeklyTarget} weekly calls${cs.promises.length ? ` · ${cs.promises.length} promised` : ""} · ${weekTicks}/4 rhythms`;
 
     root.innerHTML = `
       <div class="view">
@@ -20,10 +64,10 @@ window.MoreView = (() => {
             <span class="chev">${Icons("chev", 17)}</span>
           </div>
           <div class="row tap" data-page="people">
-            <div class="ico-box">${Icons("users", 19)}</div>
+            <div class="ico-box">${Icons("phone", 19)}</div>
             <div class="what">
-              <b>People, Visits & Sunday School</b>
-              <span>${weekTicks}/4 weekly relationship rhythms checked · ${st.visits.length} visits logged</span>
+              <b>People, Calls & Visits</b>
+              <span>${UI.esc(callSub)}</span>
             </div>
             <span class="chev">${Icons("chev", 17)}</span>
           </div>
@@ -35,7 +79,7 @@ window.MoreView = (() => {
             <div class="ico-box ok">${Icons("briefcase", 19)}</div>
             <div class="what">
               <b>Income Pipeline & Tue/Thu Outreach</b>
-              <span>Target: 6 surgical touches/week · ${sentThisWeek} tracked</span>
+              <span>Target: 6 surgical touches/week · ${sentThisWeek}/6 sent this week</span>
             </div>
             <span class="chev">${Icons("chev", 17)}</span>
           </div>
@@ -212,21 +256,418 @@ window.MoreView = (() => {
       });
     });
     root.querySelectorAll("[data-tp-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
+        const ok = await UI.confirm({ title: "Delete topic?", text: "Remove this topic from your Together list?", yes: "Delete", danger: true });
+        if (!ok) return;
         Store.update((s) => { s.together.topics = s.together.topics.filter((i) => i.id !== btn.dataset.tpDel); });
         renderTogether(root, app);
       });
     });
     root.querySelectorAll("[data-note-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
+        const ok = await UI.confirm({ title: "Delete note?", text: "Remove this conversation note?", yes: "Delete", danger: true });
+        if (!ok) return;
         Store.update((s) => { s.together.notes = s.together.notes.filter((i) => i.id !== btn.dataset.noteDel); });
         renderTogether(root, app);
       });
     });
   };
 
-  const renderPeople = (root, app) => {
+  const renderPeople = (root, app, opts = {}) => {
+    if (opts.sub) peopleTab = opts.sub;
     const st = Store.get();
+    const cs = getCallSummary(st);
+
+    root.innerHTML = `
+      <div class="view">
+        <div class="seg" style="margin-top:6px">
+          <button class="${peopleTab === "calls" ? "on" : ""}" data-ptab="calls">Call Circle${cs.duePeople.length + cs.promises.length > 0 ? ` (${cs.duePeople.length + cs.promises.length})` : ""}</button>
+          <button class="${peopleTab === "rhythm" ? "on" : ""}" data-ptab="rhythm">Rhythm & Visits</button>
+        </div>
+        <div id="peopleSlot"></div>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-ptab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        peopleTab = btn.dataset.ptab;
+        renderPeople(root, app);
+      });
+    });
+
+    const slot = root.querySelector("#peopleSlot");
+    if (peopleTab === "calls") renderCallsTab(slot, st, app);
+    else renderRhythmTab(slot, st, app);
+  };
+
+  const renderCallsTab = (slot, st, app) => {
+    const cs = getCallSummary(st);
+    const people = (st.calls && st.calls.people) || [];
+    const promises = (st.calls && st.calls.promises) || [];
+    const weekly = people.filter((p) => p.cadence !== "monthly");
+    const monthly = people.filter((p) => p.cadence === "monthly");
+
+    const renderPersonRow = (p) => {
+      const target = Math.max(1, Number(p.target) || 1);
+      const done = periodCount(p);
+      const complete = done >= target;
+      const lastDate = p.logs && p.logs.length ? p.logs[0].date : "";
+      const cleanPhone = (p.phone || "").replace(/[^\d+]/g, "");
+      const metaParts = [UI.daysAgoLabel(lastDate)];
+      if (p.note) metaParts.push(p.note);
+
+      return `
+        <div class="row call-row ${complete ? "is-complete" : ""}">
+          <div class="what tap" data-cl-edit="${UI.esc(p.id)}">
+            <b>
+              <span>${UI.esc(p.name)}</span>
+              ${p.relation ? `<span class="tag plain">${UI.esc(p.relation)}</span>` : ""}
+            </b>
+            <span class="clamp1">${UI.esc(metaParts.join(" · "))}</span>
+          </div>
+          <div class="call-acts">
+            <div class="call-dots" role="group" aria-label="${UI.esc(p.name)} calls: ${done} of ${target}">
+              ${Array.from({ length: target }).map((_, idx) => {
+                const filled = idx < done;
+                return `<button class="call-dot ${filled ? "on" : ""}" data-cl-tick="${UI.esc(p.id)}" data-filled="${filled ? "1" : "0"}" aria-label="${filled ? `Undo call for ${UI.esc(p.name)}` : `Log call for ${UI.esc(p.name)}`}">${filled ? Icons("check", 12) : ""}</button>`;
+              }).join("")}
+            </div>
+            ${cleanPhone ? `<a class="call-dial" href="tel:${UI.esc(cleanPhone)}" aria-label="Call ${UI.esc(p.name)}">${Icons("phone", 15)}</a>` : ""}
+          </div>
+        </div>
+      `;
+    };
+
+    slot.innerHTML = `
+      <section class="call-summary" aria-label="Call progress summary">
+        <div class="cs-cell">
+          <span>This Week</span>
+          <b class="tnum ${cs.weeklyTarget > 0 && cs.weeklyDone >= cs.weeklyTarget ? "ok" : ""}">${cs.weeklyDone}/${cs.weeklyTarget}</b>
+        </div>
+        <div class="cs-cell">
+          <span>This Month</span>
+          <b class="tnum ${cs.monthlyTarget > 0 && cs.monthlyDone >= cs.monthlyTarget ? "ok" : ""}">${cs.monthlyDone}/${cs.monthlyTarget}</b>
+        </div>
+        <div class="cs-cell">
+          <span>Promised</span>
+          <b class="tnum ${promises.length > 0 ? "gold" : ""}">${promises.length}</b>
+        </div>
+      </section>
+
+      <div class="two" style="margin-top:10px">
+        <button class="btn" id="addPromiseBtn">${Icons("clock", 15)} I'll call...</button>
+        <button class="btn primary" id="addCallPersonBtn">${Icons("plus", 15)} Add person</button>
+      </div>
+
+      ${promises.length > 0 ? `
+        <div class="h">
+          <span>Promised to Call <small>${promises.length} waiting</small></span>
+        </div>
+        <div class="card">
+          ${promises.map((pr) => {
+            const cleanPhone = (pr.phone || "").replace(/[^\d+]/g, "");
+            return `
+              <div class="row">
+                <button class="check-btn promise-chk" data-pr-done="${UI.esc(pr.id)}" aria-label="Mark call to ${UI.esc(pr.name)} done"></button>
+                <div class="what">
+                  <b>${UI.esc(pr.name)}</b>
+                  <span>${UI.esc(pr.when || "Soon")}${pr.note ? ` · ${UI.esc(pr.note)}` : ""}</span>
+                </div>
+                ${cleanPhone ? `<a class="call-dial" href="tel:${UI.esc(cleanPhone)}" aria-label="Call ${UI.esc(pr.name)}">${Icons("phone", 15)}</a>` : ""}
+                <button class="icon-btn" data-pr-del="${UI.esc(pr.id)}" aria-label="Remove promise">${Icons("trash", 15)}</button>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
+
+      ${people.length === 0 ? `
+        <div class="card" style="margin-top:12px">
+          <div class="empty">
+            Build your calling habit gently. Tap <b>+ Add person</b> to set who you want to call weekly (2×–3×/wk) or monthly (1×–2×/mo).
+          </div>
+        </div>
+      ` : `
+        ${weekly.length > 0 ? `
+          <div class="h">
+            <span>Weekly Circle <small class="tnum">${cs.weeklyDone}/${cs.weeklyTarget} this week</small></span>
+            <small>Resets Mondays</small>
+          </div>
+          <div class="card">
+            ${weekly.map(renderPersonRow).join("")}
+          </div>
+        ` : ""}
+
+        ${monthly.length > 0 ? `
+          <div class="h">
+            <span>Monthly Circle <small class="tnum">${cs.monthlyDone}/${cs.monthlyTarget} this month</small></span>
+            <small>Resets monthly</small>
+          </div>
+          <div class="card">
+            ${monthly.map(renderPersonRow).join("")}
+          </div>
+        ` : ""}
+        <p class="note">Counts reset automatically every Monday (weekly) and 1st of the month (monthly). Tap a circle to tick, or tap a name to edit.</p>
+        <div class="cal-sync-row">
+          <span>Want phone notifications? Sync a 15m Call Window to your phone calendar.</span>
+          <button class="btn small" id="syncCallCalBtn">${Icons("download", 14)} Calendar</button>
+        </div>
+      `}
+    `;
+
+    slot.querySelector("#addCallPersonBtn").addEventListener("click", () => openCallPersonSheet(null, app));
+    slot.querySelector("#addPromiseBtn").addEventListener("click", () => openCallPromiseSheet(app));
+    const syncCal = slot.querySelector("#syncCallCalBtn");
+    if (syncCal) syncCal.addEventListener("click", () => Timers.downloadCalendarReminders());
+
+    slot.querySelectorAll("[data-cl-edit]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const p = (Store.get().calls.people || []).find((x) => x.id === el.dataset.clEdit);
+        if (p) openCallPersonSheet(p, app);
+      });
+    });
+
+    slot.querySelectorAll("[data-cl-tick]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.clTick;
+        const isUndo = btn.dataset.filled === "1";
+        let toastMsg = "";
+        Store.update((s) => {
+          const p = (s.calls.people || []).find((x) => x.id === id);
+          if (!p) return;
+          p.logs = Array.isArray(p.logs) ? p.logs : [];
+          if (isUndo) {
+            const idx = p.logs.findIndex((l) => {
+              if (!l.date) return false;
+              return p.cadence === "monthly"
+                ? l.date.slice(0, 7) === UI.monthKey()
+                : UI.weekKey(new Date(l.date + "T12:00:00")) === UI.weekKey();
+            });
+            if (idx >= 0) {
+              p.logs.splice(idx, 1);
+              toastMsg = `Undid call for ${p.name}`;
+            }
+          } else {
+            p.logs.unshift({ id: UI.uid("clg"), date: UI.todayKey(), ts: Date.now() });
+            p.logs = p.logs.slice(0, 50);
+            const nowCount = periodCount(p);
+            const t = Math.max(1, Number(p.target) || 1);
+            toastMsg = nowCount >= t
+              ? `${p.name} done (${nowCount}/${t} this ${p.cadence === "monthly" ? "month" : "week"})!`
+              : `Logged call with ${p.name} (${nowCount}/${t})`;
+          }
+        });
+        if (toastMsg) UI.toast(toastMsg);
+        app.render();
+      });
+    });
+
+    slot.querySelectorAll("[data-pr-done]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        let label = "";
+        Store.update((s) => {
+          const pr = (s.calls.promises || []).find((x) => x.id === btn.dataset.prDone);
+          if (!pr) return;
+          label = pr.name;
+          s.calls.promises = s.calls.promises.filter((x) => x.id !== pr.id);
+          const match = (s.calls.people || []).find((p) => p.name.trim().toLowerCase() === pr.name.trim().toLowerCase());
+          if (match) {
+            match.logs = Array.isArray(match.logs) ? match.logs : [];
+            match.logs.unshift({ id: UI.uid("clg"), date: UI.todayKey(), ts: Date.now() });
+            match.logs = match.logs.slice(0, 50);
+          }
+        });
+        UI.toast(`Promise kept — called ${label}!`);
+        app.render();
+      });
+    });
+
+    slot.querySelectorAll("[data-pr-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const ok = await UI.confirm({ title: "Remove promise?", text: "Remove this call promise without logging a call?", yes: "Remove", danger: true });
+        if (!ok) return;
+        Store.update((s) => {
+          s.calls.promises = (s.calls.promises || []).filter((x) => x.id !== btn.dataset.prDel);
+        });
+        app.render();
+      });
+    });
+  };
+
+  const openCallPromiseSheet = (app) => {
+    const people = (Store.get().calls && Store.get().calls.people) || [];
+    UI.openSheet(`
+      <h3>I Said I'll Call</h3>
+      <p class="sheet-sub">Pin a promise so you never forget to follow through.</p>
+      ${people.length > 0 ? `
+        <div class="chips" style="margin:4px 0 8px">
+          ${people.slice(0, 6).map((p) => `<button class="chip" data-pick-p="${UI.esc(p.id)}">${UI.esc(p.name)}</button>`).join("")}
+        </div>
+      ` : ""}
+      <label class="label">Who did you promise to call?</label>
+      <input class="field" id="prName" placeholder="e.g. Uncle Dan, Pastor, David" />
+      <div class="two" style="margin-top:0">
+        <div>
+          <label class="label">When</label>
+          <select class="field" id="prWhen">
+            ${["Today", "Tonight", "Tomorrow", "This Weekend", "Next Week"].map((w) => `<option>${w}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="label">Phone (optional)</label>
+          <input class="field tnum" id="prPhone" type="tel" placeholder="080..." />
+        </div>
+      </div>
+      <label class="label">What about (optional)</label>
+      <input class="field" id="prNote" placeholder="e.g. Follow up on his travel" />
+      <div class="two">
+        <button class="btn" id="prCancel">Cancel</button>
+        <button class="btn primary" id="prSave">Pin promise</button>
+      </div>
+    `, (body, close) => {
+      body.querySelectorAll("[data-pick-p]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const p = people.find((x) => x.id === chip.dataset.pickP);
+          if (!p) return;
+          body.querySelector("#prName").value = p.name;
+          if (p.phone) body.querySelector("#prPhone").value = p.phone;
+        });
+      });
+      body.querySelector("#prCancel").addEventListener("click", close);
+      body.querySelector("#prSave").addEventListener("click", () => {
+        const name = body.querySelector("#prName").value.trim();
+        if (!name) return UI.toast("Enter who you promised to call");
+        Store.update((s) => {
+          s.calls = s.calls || { people: [], promises: [] };
+          s.calls.promises.unshift({
+            id: UI.uid("pr"),
+            name,
+            when: body.querySelector("#prWhen").value.trim() || "Today",
+            phone: body.querySelector("#prPhone").value.trim(),
+            note: body.querySelector("#prNote").value.trim(),
+            createdAt: UI.todayKey()
+          });
+        });
+        close();
+        UI.toast(`Pinned: call ${name}`);
+        app.render();
+      });
+    });
+  };
+
+  const openCallPersonSheet = (person, app) => {
+    const isEdit = !!person;
+    let cadence = person ? (person.cadence || "weekly") : "weekly";
+    let target = person ? Math.max(1, Number(person.target) || 1) : 2;
+    const logs = person && Array.isArray(person.logs) ? person.logs : [];
+    const relOptions = ["Family", "Love", "Friend", "Mentor", "Church", "Work", "Other"];
+    const curRel = person && person.relation ? person.relation : "Family";
+    if (curRel && !relOptions.includes(curRel)) relOptions.unshift(curRel);
+
+    UI.openSheet(`
+      <h3>${isEdit ? "Edit Call Circle Person" : "Add to Call Circle"}</h3>
+      <p class="sheet-sub">Pick how often you want to call them — Steward resets the ticks automatically.</p>
+      <label class="label">Name</label>
+      <input class="field" id="cpName" value="${UI.esc(person ? person.name : "")}" placeholder="e.g. Mom, Dad, Best Friend" />
+      <div class="two" style="margin-top:0">
+        <div>
+          <label class="label">Relation</label>
+          <select class="field" id="cpRel">
+            ${relOptions.map((r) => `<option ${curRel === r ? "selected" : ""}>${UI.esc(r)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="label">Phone (optional · 1-tap dial)</label>
+          <input class="field tnum" id="cpPhone" type="tel" value="${UI.esc(person ? person.phone : "")}" placeholder="080..." />
+        </div>
+      </div>
+      <label class="label">Cadence</label>
+      <div class="seg" style="margin-top:2px">
+        <button type="button" class="${cadence === "weekly" ? "on" : ""}" data-cad="weekly">Weekly</button>
+        <button type="button" class="${cadence === "monthly" ? "on" : ""}" data-cad="monthly">Monthly</button>
+      </div>
+      <label class="label" id="cpTargetLbl">Calls per ${cadence === "monthly" ? "month" : "week"}</label>
+      <div class="chips" style="margin-top:2px">
+        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip ${target === n ? "on" : ""}" data-tgt="${n}">${n}×</button>`).join("")}
+      </div>
+      <label class="label">Memory note (what to ask next time)</label>
+      <input class="field" id="cpNote" value="${UI.esc(person ? person.note : "")}" placeholder="e.g. Ask how work & health are going" />
+      ${isEdit && logs.length > 0 ? `
+        <div class="h" style="margin:14px 0 6px"><span>Recent Calls</span><small>${logs.length} total</small></div>
+        <div class="card compact-list">
+          ${logs.slice(0, 4).map((l) => `
+            <div class="row">
+              <div class="what"><b>Called ${UI.fmtDate(l.date)}</b></div>
+              <span class="tag ok">${UI.daysAgoLabel(l.date)}</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+      <div class="two sheet-sticky">
+        ${isEdit ? `<button class="btn danger" id="cpDel">Delete</button>` : `<button class="btn" id="cpCancel">Cancel</button>`}
+        <button class="btn primary" id="cpSave">${isEdit ? "Save changes" : "Add person"}</button>
+      </div>
+    `, (body, close) => {
+      body.querySelectorAll("[data-cad]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          cadence = btn.dataset.cad;
+          body.querySelectorAll("[data-cad]").forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+          body.querySelector("#cpTargetLbl").textContent = `Calls per ${cadence === "monthly" ? "month" : "week"}`;
+        });
+      });
+      body.querySelectorAll("[data-tgt]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          target = Number(chip.dataset.tgt) || 1;
+          body.querySelectorAll("[data-tgt]").forEach((c) => c.classList.remove("on"));
+          chip.classList.add("on");
+        });
+      });
+      if (isEdit) {
+        body.querySelector("#cpDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Remove person?", text: `Remove "${person.name}" from your Call Circle?`, yes: "Delete", danger: true });
+          if (!ok) return;
+          Store.update((s) => {
+            s.calls.people = (s.calls.people || []).filter((x) => x.id !== person.id);
+            const norm = person.name.trim().toLowerCase();
+            s.calls.promises = (s.calls.promises || []).filter((pr) => pr.name.trim().toLowerCase() !== norm);
+          });
+          close();
+          UI.toast("Removed from Call Circle");
+          app.render();
+        });
+      } else {
+        body.querySelector("#cpCancel").addEventListener("click", close);
+      }
+      body.querySelector("#cpSave").addEventListener("click", () => {
+        const name = body.querySelector("#cpName").value.trim();
+        if (!name) return UI.toast("Enter a name");
+        const rec = {
+          name,
+          relation: body.querySelector("#cpRel").value.trim(),
+          phone: body.querySelector("#cpPhone").value.trim(),
+          cadence,
+          target,
+          note: body.querySelector("#cpNote").value.trim()
+        };
+        Store.update((s) => {
+          s.calls = s.calls || { people: [], promises: [] };
+          if (isEdit) {
+            const existing = s.calls.people.find((x) => x.id === person.id);
+            if (existing) Object.assign(existing, rec);
+          } else {
+            s.calls.people.push({ id: UI.uid("cl"), ...rec, logs: [] });
+          }
+        });
+        close();
+        UI.toast(isEdit ? "Person updated" : `${name} added to Call Circle`);
+        app.render();
+      });
+    });
+  };
+
+  const renderRhythmTab = (slot, st, app) => {
     const wk = UI.weekKey();
     const wc = st.weeklyChecks[wk] || {};
     const items = [
@@ -236,50 +677,48 @@ window.MoreView = (() => {
       { key: "network", title: "2 Builder / Founder Network Touches", sub: "Genuine X/GitHub conversations or local Jos meetup" }
     ];
 
-    root.innerHTML = `
-      <div class="view">
-        <div class="h" style="margin-top:10px"><span>This Week's Rhythm</span><small>${UI.esc(wk)}</small></div>
-        <div class="card">
-          ${items.map((it) => `
-            <div class="row ${wc[it.key] ? "done" : ""}">
-              <button class="check-btn ${wc[it.key] ? "on" : ""}" data-wk="${it.key}">${wc[it.key] ? Icons("check", 14) : ""}</button>
-              <div class="what"><b>${it.title}</b><span>${it.sub}</span></div>
+    slot.innerHTML = `
+      <div class="h" style="margin-top:12px"><span>This Week's Rhythm</span><small>${UI.esc(wk)}</small></div>
+      <div class="card">
+        ${items.map((it) => `
+          <div class="row ${wc[it.key] ? "done" : ""}">
+            <button class="check-btn ${wc[it.key] ? "on" : ""}" data-wk="${it.key}">${wc[it.key] ? Icons("check", 14) : ""}</button>
+            <div class="what"><b>${it.title}</b><span>${it.sub}</span></div>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="h">
+        <span>Visit Log</span>
+        <button id="addVisitBtn">+ Log visit</button>
+      </div>
+      <div class="card">
+        ${st.visits.length === 0
+          ? `<div class="empty">Log family & friends you visit so intentionality becomes a joyful habit.</div>`
+          : st.visits.map((v) => `
+            <div class="row">
+              <div class="ico-box">${Icons("home", 18)}</div>
+              <div class="what">
+                <b>${UI.esc(v.who)}</b>
+                <span>${UI.fmtDate(v.date)}${v.note ? ` · ${UI.esc(v.note)}` : ""}</span>
+              </div>
+              <button class="icon-btn" data-vdel="${UI.esc(v.id)}" aria-label="Delete">${Icons("trash", 16)}</button>
             </div>
           `).join("")}
-        </div>
-
-        <div class="h">
-          <span>Visit Log</span>
-          <button id="addVisitBtn">+ Log visit</button>
-        </div>
-        <div class="card">
-          ${st.visits.length === 0
-            ? `<div class="empty">Log family & friends you visit so intentionality becomes a joyful habit.</div>`
-            : st.visits.map((v) => `
-              <div class="row">
-                <div class="ico-box">${Icons("home", 18)}</div>
-                <div class="what">
-                  <b>${UI.esc(v.who)}</b>
-                  <span>${UI.fmtDate(v.date)}${v.note ? ` · ${UI.esc(v.note)}` : ""}</span>
-                </div>
-                <button class="icon-btn" data-vdel="${UI.esc(v.id)}" aria-label="Delete">${Icons("trash", 16)}</button>
-              </div>
-            `).join("")}
-        </div>
       </div>
     `;
 
-    root.querySelectorAll("[data-wk]").forEach((btn) => {
+    slot.querySelectorAll("[data-wk]").forEach((btn) => {
       btn.addEventListener("click", () => {
         Store.update((s) => {
           s.weeklyChecks[wk] = s.weeklyChecks[wk] || {};
           s.weeklyChecks[wk][btn.dataset.wk] = !s.weeklyChecks[wk][btn.dataset.wk];
         });
-        renderPeople(root, app);
+        renderRhythmTab(slot, Store.get(), app);
       });
     });
 
-    root.querySelector("#addVisitBtn").addEventListener("click", () => {
+    slot.querySelector("#addVisitBtn").addEventListener("click", () => {
       UI.openSheet(`
         <h3>Log a Visit</h3>
         <label class="label">Who did you visit?</label>
@@ -307,17 +746,24 @@ window.MoreView = (() => {
       });
     });
 
-    root.querySelectorAll("[data-vdel]").forEach((b) => {
-      b.addEventListener("click", () => {
+    slot.querySelectorAll("[data-vdel]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const ok = await UI.confirm({ title: "Delete visit?", text: "Remove this entry from your visit log?", yes: "Delete", danger: true });
+        if (!ok) return;
         Store.update((s) => { s.visits = s.visits.filter((x) => x.id !== b.dataset.vdel); });
-        renderPeople(root, app);
+        renderRhythmTab(slot, Store.get(), app);
       });
     });
   };
 
   const renderIncome = (root, app) => {
     const st = Store.get();
-    const sent = st.outreach.filter((o) => o.status !== "Planned").length;
+    const wk = UI.weekKey();
+    const sentThisWeek = st.outreach.filter((o) => o.status !== "Planned" && o.date && UI.weekKey(new Date(o.date + "T12:00:00")) === wk).length;
+    const totalSent = st.outreach.filter((o) => o.status !== "Planned").length;
+    const statuses = ["All", "Planned", "Sent", "Replied", "Interview", "Won"];
+    const list = outreachFilter === "All" ? st.outreach : st.outreach.filter((o) => o.status === outreachFilter);
+
     root.innerHTML = `
       <div class="view">
         <section class="hero">
@@ -325,16 +771,20 @@ window.MoreView = (() => {
           <div class="big" style="font-size:24px">6 Surgical Touches / Week</div>
           <p class="sub">Every Tue & Thu (30 min): send 3 sharp messages featuring agentdims, LintelFi, 10kobo & Lean 4 Lens.</p>
           <div class="foot">
-            <span>${sent} outreach sent</span>
+            <span class="tnum">${sentThisWeek}/6 this week · ${totalSent} total sent</span>
             <button class="pill-btn solid" id="addOutBtn">+ Log outreach</button>
           </div>
         </section>
 
+        <div class="chips">
+          ${statuses.map((s) => `<button class="chip ${outreachFilter === s ? "on" : ""}" data-of="${s}">${s}</button>`).join("")}
+        </div>
+
         <div class="h"><span>Outreach & Opportunity Pipeline</span></div>
         <div class="card">
-          ${st.outreach.length === 0
-            ? `<div class="empty">Log remote roles, founder DMs, bounties, and ecosystem grants here.</div>`
-            : st.outreach.map((o) => {
+          ${list.length === 0
+            ? `<div class="empty">${outreachFilter === "All" ? "Log remote roles, founder DMs, bounties, and ecosystem grants here." : `No opportunities with status "${UI.esc(outreachFilter)}".`}</div>`
+            : list.map((o) => {
               const cls = o.status === "Interview" || o.status === "Won" ? "ok" : o.status === "Sent" ? "brand" : "gold";
               return `
                 <div class="row tap" data-out="${UI.esc(o.id)}">
@@ -351,6 +801,12 @@ window.MoreView = (() => {
     `;
 
     root.querySelector("#addOutBtn").addEventListener("click", () => openOutreachSheet(null, app));
+    root.querySelectorAll("[data-of]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        outreachFilter = btn.dataset.of;
+        renderIncome(root, app);
+      });
+    });
     root.querySelectorAll("[data-out]").forEach((row) => {
       row.addEventListener("click", () => {
         const item = Store.get().outreach.find((x) => x.id === row.dataset.out);
@@ -361,6 +817,9 @@ window.MoreView = (() => {
 
   const openOutreachSheet = (item, app) => {
     const isEdit = !!item;
+    const chanOpts = ["X DM", "Email", "Direct", "LinkedIn", "GitHub", "In Person"];
+    const curChan = item && item.channel ? item.channel : "X DM";
+    if (curChan && !chanOpts.includes(curChan)) chanOpts.unshift(curChan);
     UI.openSheet(`
       <h3>${isEdit ? "Update Opportunity" : "Log Outreach / Grant / Bounty"}</h3>
       <label class="label">Company, Founder, Grant or Bounty</label>
@@ -368,7 +827,9 @@ window.MoreView = (() => {
       <div class="two" style="margin-top:0">
         <div>
           <label class="label">Channel</label>
-          <input class="field" id="oChan" value="${UI.esc(item ? item.channel : "X DM / Email")}" />
+          <select class="field" id="oChan">
+            ${chanOpts.map((c) => `<option ${curChan === c ? "selected" : ""}>${UI.esc(c)}</option>`).join("")}
+          </select>
         </div>
         <div>
           <label class="label">Status</label>
@@ -385,7 +846,9 @@ window.MoreView = (() => {
       </div>
     `, (body, close) => {
       if (isEdit) {
-        body.querySelector("#oDel").addEventListener("click", () => {
+        body.querySelector("#oDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Remove opportunity?", text: `Delete "${item.target}" from your pipeline?`, yes: "Delete", danger: true });
+          if (!ok) return;
           Store.update((s) => { s.outreach = s.outreach.filter((x) => x.id !== item.id); });
           close();
           UI.toast("Removed");
@@ -478,9 +941,28 @@ window.MoreView = (() => {
 
     root.querySelector("#pinSwitch").addEventListener("click", () => {
       if (st.profile.lockPrivate) {
-        Store.update((s) => { s.profile.lockPrivate = false; s.profile.pinHash = ""; });
-        UI.toast("PIN lock turned off");
-        renderSettings(root, app);
+        UI.openSheet(`
+          <h3>Turn Off 4-Digit PIN</h3>
+          <p class="sheet-sub">Enter your current 4-digit PIN to disable the lock.</p>
+          <label class="label">Current 4-digit PIN</label>
+          <input class="field tnum" id="curPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="letter-spacing:0.4em;text-align:center;font-size:22px" />
+          <div class="two">
+            <button class="btn" id="pCancel">Cancel</button>
+            <button class="btn danger" id="pDisable">Disable PIN</button>
+          </div>
+        `, (body, close) => {
+          body.querySelector("#pCancel").addEventListener("click", close);
+          body.querySelector("#pDisable").addEventListener("click", async () => {
+            const pin = body.querySelector("#curPin").value.trim();
+            if (!/^\d{4}$/.test(pin)) return UI.toast("Enter your 4-digit PIN");
+            const hash = await Store.hashPin(pin);
+            if (hash !== Store.get().profile.pinHash) return UI.toast("Wrong PIN");
+            Store.update((s) => { s.profile.lockPrivate = false; s.profile.pinHash = ""; });
+            close();
+            UI.toast("PIN lock turned off");
+            renderSettings(root, app);
+          });
+        });
       } else {
         UI.openSheet(`
           <h3>Set 4-Digit PIN</h3>
@@ -532,6 +1014,8 @@ window.MoreView = (() => {
         app.render();
       } catch (e) {
         UI.toast(e.message || "Invalid backup file");
+      } finally {
+        fileInput.value = "";
       }
     });
 
@@ -549,5 +1033,5 @@ window.MoreView = (() => {
     });
   };
 
-  return { renderHub, renderTogether, renderPeople, renderIncome, renderSettings };
+  return { renderHub, renderTogether, renderPeople, renderIncome, renderSettings, getCallSummary };
 })();

@@ -62,7 +62,7 @@
     learn: "Learn & Grow",
     more: "More",
     together: "Together",
-    people: "People & Visits",
+    people: "People & Calls",
     income: "Income Pipeline",
     settings: "Settings"
   };
@@ -72,7 +72,7 @@
     const btn = document.getElementById("themeBtn");
     btn.innerHTML = Icons(dark ? "sun" : "moon", 19);
     const meta = document.getElementById("themeColor");
-    if (meta) meta.content = dark ? "#111214" : "#f3f6f5";
+    if (meta) meta.content = dark ? "#0d1012" : "#f6f7f6";
   };
 
   const toggleTheme = () => {
@@ -143,9 +143,9 @@
       app.render(opts);
       window.scrollTo({ top: 0, behavior: "instant" });
     },
-    openSub(page) {
+    openSub(page, opts = {}) {
       subPage = page;
-      app.render();
+      app.render(opts);
       window.scrollTo({ top: 0, behavior: "instant" });
     },
     toggleTheme,
@@ -169,8 +169,9 @@
       hello.classList.toggle("hidden", !isHome);
       pageTitle.textContent = titles[subPage || tab] || "Steward";
 
+      const activeNav = subPage ? "more" : tab;
       document.querySelectorAll("nav button").forEach((b) => {
-        b.classList.toggle("on", b.dataset.tab === tab);
+        b.classList.toggle("on", b.dataset.tab === activeNav);
       });
 
       const needsPin = st.profile.lockPrivate && st.profile.pinHash && !unlocked && (tab === "money" || subPage === "together");
@@ -180,7 +181,7 @@
       }
 
       if (subPage === "together") return MoreView.renderTogether(main, app);
-      if (subPage === "people") return MoreView.renderPeople(main, app);
+      if (subPage === "people") return MoreView.renderPeople(main, app, opts);
       if (subPage === "income") return MoreView.renderIncome(main, app);
       if (subPage === "settings") return MoreView.renderSettings(main, app);
 
@@ -213,6 +214,16 @@
   Timers.updateFloatingPill();
   Store.recoverFromIDB(() => app.render());
   app.render();
+
+  document.addEventListener("visibilitychange", () => {
+    const st = Store.get();
+    if (!st.profile.lockPrivate || !st.profile.pinHash) return;
+    if (document.visibilityState === "hidden") {
+      unlocked = false;
+    } else if (document.visibilityState === "visible" && (tab === "money" || subPage === "together")) {
+      app.render();
+    }
+  });
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").then((reg) => {

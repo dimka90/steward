@@ -60,6 +60,18 @@ window.Store = (() => {
       { id: "pk_care", name: "Care & Relationships", pct: 12, balance: 0, monthlyTarget: 60000, note: "Girlfriend dates, family & friends inside a healthy monthly cap." },
       { id: "pk_usd", name: "USD / Growth Reserve", pct: 8, balance: 0, monthlyTarget: 50000, note: "Long-term reserve in USD/USDC & domain/tool buffer." }
     ],
+    livingFloor: [
+      { id: "fl_food", name: "Food", amount: 100000 },
+      { id: "fl_data", name: "Data", amount: 36000 },
+      { id: "fl_ai", name: "AI Subs", amount: 35000 },
+      { id: "fl_lights", name: "Lights", amount: 20000 },
+      { id: "fl_meds", name: "Meds", amount: 20000 },
+      { id: "fl_gas", name: "Gas", amount: 15000 },
+      { id: "fl_gym", name: "Gym", amount: 15000 },
+      { id: "fl_trans", name: "Transport", amount: 36000 },
+      { id: "fl_care", name: "Care", amount: 60000 },
+      { id: "fl_shield", name: "Shield", amount: 50000 }
+    ],
     transactions: [],
     goals: [
       { id: "g_desk", title: "Dental, Headset, Chair & 27\" Monitor", category: "Workspace", quarter: "Q1 2027", target: 550000, saved: 0, note: "Dental whitening + ergonomic setup for posture, migraines & remote interviews." },
@@ -124,6 +136,14 @@ window.Store = (() => {
     },
     weeklyChecks: {},
     visits: [],
+    calls: {
+      people: [
+        { id: "cl_mom", name: "Mom", relation: "Family", phone: "", cadence: "weekly", target: 2, note: "Check on her health & pray together", logs: [] },
+        { id: "cl_gf", name: "Girlfriend", relation: "Love", phone: "", cadence: "weekly", target: 3, note: "Voice catch-up & shared book talk", logs: [] },
+        { id: "cl_friend", name: "Close Friend", relation: "Friend", phone: "", cadence: "monthly", target: 2, note: "Real voice catch-up — don't just text", logs: [] }
+      ],
+      promises: []
+    },
     outreach: [
       { id: "out_1", date: "2026-12-14", target: "Gean Labs Boundary Message", channel: "Direct", status: "Planned", note: "Move to paid arrangement, remote/async, or clean 2-week handover." }
     ]
@@ -138,11 +158,15 @@ window.Store = (() => {
     out.health = { ...base.health, ...(saved.health || {}) };
     out.lean4 = { ...base.lean4, ...(saved.lean4 || {}) };
     out.together = { ...base.together, ...(saved.together || {}) };
+    out.calls = { ...base.calls, ...(saved.calls || {}) };
+    if (!Array.isArray(out.calls.people)) out.calls.people = base.calls.people;
+    if (!Array.isArray(out.calls.promises)) out.calls.promises = [];
     out.timerState = { ...base.timerState, ...(saved.timerState || {}) };
     if (!Array.isArray(out.identities) || out.identities.length === 0) out.identities = base.identities;
     if (!Array.isArray(out.timeBudget)) out.timeBudget = base.timeBudget;
     if (!Array.isArray(out.anchors)) out.anchors = base.anchors;
     if (!Array.isArray(out.pockets)) out.pockets = base.pockets;
+    if (!Array.isArray(out.livingFloor) || out.livingFloor.length === 0) out.livingFloor = base.livingFloor;
     if (!Array.isArray(out.goals)) out.goals = base.goals;
     if (!Array.isArray(out.books)) out.books = base.books;
     if (!Array.isArray(out.aiLogs)) out.aiLogs = base.aiLogs;

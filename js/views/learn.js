@@ -1,10 +1,6 @@
 window.LearnView = (() => {
   let sub = "lean4";
-  let timer = null;
-  let secs = 45 * 60;
-  let running = false;
-
-  const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  let bookFilter = "All";
 
   const render = (root, app, opts = {}) => {
     if (opts.sub) sub = opts.sub;
@@ -36,6 +32,11 @@ window.LearnView = (() => {
 
   const renderLean4 = (slot, st, app) => {
     const l4 = st.lean4;
+    const goalMins = l4.minutesGoal || 45;
+    const t = st.timerState || {};
+    const isLeanTimer = t.anchorId === "an_lean4";
+    const isRunning = isLeanTimer && !!t.running;
+    const displaySecs = isLeanTimer ? Timers.getRemaining() : goalMins * 60;
     const done = l4.steps.filter((s) => s.done).length;
     const pct = l4.steps.length ? Math.round((done / l4.steps.length) * 100) : 0;
 
@@ -44,13 +45,13 @@ window.LearnView = (() => {
         <div class="desk-col">
           <div class="card timer-card">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="tag brand">45-Min Daily Slot</span>
+              <span class="tag brand">${goalMins}-Min Daily Slot</span>
               <span class="tag ok">${l4.streak} day streak</span>
             </div>
-            <div class="timer-clock" id="l4Clock">${fmtClock(secs)}</div>
+            <div class="timer-clock" id="l4Clock">${Timers.fmt(displaySecs)}</div>
             <div class="muted" style="font-size:12.5px">Hands-on proving in VS Code or NNG4 · Mon–Fri (195 hrs/yr)</div>
             <div class="timer-acts">
-              <button class="btn primary" id="l4Toggle">${running ? `${Icons("pause", 16)} Pause` : `${Icons("play", 16)} Start 45m`}</button>
+              <button class="btn primary" id="l4Toggle">${isRunning ? `${Icons("pause", 16)} Pause` : `${Icons("play", 16)} Start ${goalMins}m`}</button>
               <button class="btn" id="l4Reset" aria-label="Reset timer">${Icons("refresh", 16)}</button>
               <button class="btn gold" id="l4Finish">${Icons("check", 16)} Done</button>
             </div>
@@ -78,42 +79,26 @@ window.LearnView = (() => {
       </div>
     `;
 
-    const clockEl = slot.querySelector("#l4Clock");
-    const toggleBtn = slot.querySelector("#l4Toggle");
-
-    toggleBtn.addEventListener("click", () => {
-      if (running) {
-        clearInterval(timer);
-        running = false;
-      } else {
-        running = true;
-        timer = setInterval(() => {
-          if (secs > 0) {
-            secs--;
-            const el = document.getElementById("l4Clock");
-            if (el) el.textContent = fmtClock(secs);
-          } else {
-            clearInterval(timer);
-            running = false;
-            UI.toast("45-min Lean 4 session complete!");
-          }
-        }, 1000);
+    slot.querySelector("#l4Toggle").addEventListener("click", () => {
+      const cur = Store.get().timerState || {};
+      if (cur.anchorId !== "an_lean4") {
+        Timers.setPreset("Lean 4", goalMins, "an_lean4");
       }
-      toggleBtn.innerHTML = running ? `${Icons("pause", 16)} Pause` : `${Icons("play", 16)} Start 45m`;
+      Timers.toggle(app);
+      renderLean4(slot, Store.get(), app);
     });
 
     slot.querySelector("#l4Reset").addEventListener("click", () => {
-      clearInterval(timer);
-      running = false;
-      secs = (l4.minutesGoal || 45) * 60;
-      clockEl.textContent = fmtClock(secs);
-      toggleBtn.innerHTML = `${Icons("play", 16)} Start 45m`;
+      Timers.setPreset("Lean 4", goalMins, "an_lean4");
+      renderLean4(slot, Store.get(), app);
     });
 
     slot.querySelector("#l4Finish").addEventListener("click", () => {
-      clearInterval(timer);
-      running = false;
-      secs = (l4.minutesGoal || 45) * 60;
+      const cur = Store.get().timerState || {};
+      if (cur.anchorId === "an_lean4") {
+        Timers.complete(app);
+        return;
+      }
       const today = UI.todayKey();
       Store.update((s) => {
         if (s.lean4.lastSessionDate !== today) {
@@ -122,6 +107,9 @@ window.LearnView = (() => {
         }
         s.dailyChecks[today] = s.dailyChecks[today] || {};
         s.dailyChecks[today]["an_lean4"] = true;
+        s.timerState.history = s.timerState.history || [];
+        s.timerState.history.unshift({ id: UI.uid("tm"), date: today, label: "Lean 4", mins: goalMins });
+        s.timerState.history = s.timerState.history.slice(0, 30);
       });
       UI.toast("Lean 4 session logged! Anchor checked.");
       app.render();
@@ -162,7 +150,9 @@ window.LearnView = (() => {
       </div>
     `, (body, close) => {
       if (isEdit) {
-        body.querySelector("#lsDel").addEventListener("click", () => {
+        body.querySelector("#lsDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Remove step?", text: `Delete "${step.title}" from your Lean 4 roadmap?`, yes: "Delete", danger: true });
+          if (!ok) return;
           Store.update((s) => { s.lean4.steps = s.lean4.steps.filter((x) => x.id !== step.id); });
           close();
           UI.toast("Step removed");
@@ -193,6 +183,8 @@ window.LearnView = (() => {
 
   const renderBooks = (slot, st, app) => {
     const doneCount = st.books.filter((b) => b.status === "Finished").length;
+    const statuses = ["All", "Reading", "Planned", "Finished"];
+    const filtered = bookFilter === "All" ? st.books : st.books.filter((b) => b.status === bookFilter);
     slot.innerHTML = `
       <section class="hero" style="margin-top:10px">
         <div class="kicker">Life Beyond Tech · ${doneCount}/${st.books.length} finished</div>
@@ -202,9 +194,13 @@ window.LearnView = (() => {
         </div>
       </section>
 
+      <div class="chips">
+        ${statuses.map((s) => `<button class="chip ${bookFilter === s ? "on" : ""}" data-bkf="${s}">${s}</button>`).join("")}
+      </div>
+
       <div class="h"><span>2027 Reading List</span><small>Tap any book to update</small></div>
       <div class="desk-cards">
-        ${st.books.map((b) => {
+        ${filtered.length === 0 ? `<div class="card"><div class="empty">No books marked "${UI.esc(bookFilter)}" yet.</div></div>` : filtered.map((b) => {
           const badgeCls = b.status === "Finished" ? "ok" : b.status === "Reading" ? "gold" : "plain";
           return `
             <div class="goal-tile tap" data-book="${UI.esc(b.id)}">
@@ -215,7 +211,7 @@ window.LearnView = (() => {
                 </div>
                 <span class="tag ${badgeCls}">${UI.esc(b.status)}</span>
               </div>
-              ${b.note ? `<div style="font-size:12px;color:var(--ink-2);margin-bottom:7px">${UI.esc(b.note)}</div>` : ""}
+              ${b.note ? `<div style="font-size:12.5px;color:var(--ink-2);margin-bottom:7px">${UI.esc(b.note)}</div>` : ""}
               <div class="progress"><i style="width:${b.status === "Finished" ? 100 : (b.progress || 0)}%"></i></div>
             </div>
           `;
@@ -224,6 +220,12 @@ window.LearnView = (() => {
     `;
 
     slot.querySelector("#addBookBtn").addEventListener("click", () => openBookSheet(null, app));
+    slot.querySelectorAll("[data-bkf]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bookFilter = btn.dataset.bkf;
+        renderBooks(slot, Store.get(), app);
+      });
+    });
     slot.querySelectorAll("[data-book]").forEach((el) => {
       el.addEventListener("click", () => {
         const b = Store.get().books.find((x) => x.id === el.dataset.book);
@@ -234,6 +236,9 @@ window.LearnView = (() => {
 
   const openBookSheet = (book, app) => {
     const isEdit = !!book;
+    const catOpts = ["Faith", "Money", "Habits", "Love", "People", "Character", "Tech", "Growth"];
+    const curCat = book && book.category ? book.category : "Faith";
+    if (curCat && !catOpts.includes(curCat)) catOpts.unshift(curCat);
     UI.openSheet(`
       <h3>${isEdit ? "Update Book" : "Add Book to Reading List"}</h3>
       <label class="label">Book title</label>
@@ -245,7 +250,9 @@ window.LearnView = (() => {
         </div>
         <div>
           <label class="label">Category</label>
-          <input class="field" id="bkCat" value="${UI.esc(book ? book.category : "Faith")}" placeholder="Faith, Money, Love..." />
+          <select class="field" id="bkCat">
+            ${catOpts.map((c) => `<option ${curCat === c ? "selected" : ""}>${UI.esc(c)}</option>`).join("")}
+          </select>
         </div>
       </div>
       <div class="two" style="margin-top:0">
@@ -364,7 +371,9 @@ window.LearnView = (() => {
       </div>
     `, (body, close) => {
       if (isEdit) {
-        body.querySelector("#aiDel").addEventListener("click", () => {
+        body.querySelector("#aiDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Delete AI log?", text: `Remove "${item.title}"?`, yes: "Delete", danger: true });
+          if (!ok) return;
           Store.update((s) => { s.aiLogs = s.aiLogs.filter((x) => x.id !== item.id); });
           close();
           UI.toast("Entry deleted");

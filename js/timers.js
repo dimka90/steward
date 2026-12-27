@@ -171,7 +171,6 @@ window.Timers = (() => {
       const t = Store.get().timerState;
       const rem = getRemaining();
       body.innerHTML = `
-        <div class="grab"></div>
         <h3>Focus & Routine Timers</h3>
         <p class="sheet-sub">Runs accurately even if you switch tabs or lock your phone.</p>
         <div class="chips" style="margin-top:8px">
@@ -253,10 +252,16 @@ window.Timers = (() => {
     const now = new Date();
     const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
 
+    const callNames = ((st.calls && st.calls.people) || []).map((p) => p.name).join(", ");
+    const callDesc = callNames
+      ? `Open Call Circle in Steward and check in with: ${callNames}.`
+      : "Open Call Circle in Steward, fulfill any call promises, and check in with family & friends.";
+
     const events = [
       { uid: "steward-morning", h: 6, m: 0, dur: 60, rrule: "FREQ=DAILY", title: "Steward · Quiet Time, Identity & Abide", desc: `Phone away first. Read Abide, speak who you are becoming, and pray. ${goalLine}` },
       { uid: "steward-work1", h: 9, m: 0, dur: 150, rrule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", title: "Steward · Deep Work Block 1 (#1 Priority)", desc: `Phone in another room. Build what grows your income and 2027 vision. ${goalLine}` },
       { uid: "steward-outreach", h: 16, m: 0, dur: 30, rrule: "FREQ=WEEKLY;BYDAY=TU,TH", title: "Steward · 3 Income & Remote Outreach Touches", desc: "Send 3 surgical founder/client/grant messages with your live links." },
+      { uid: "steward-calls", h: 18, m: 30, dur: 15, rrule: "FREQ=WEEKLY;BYDAY=MO,WE,SA", title: "Steward · Call Circle Window (15m)", desc: callDesc },
       { uid: "steward-lean4", h: 19, m: 0, dur: 45, rrule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", title: "Steward · Lean 4 (45m Hands-On Proving)", desc: "Open VS Code or NNG4 and prove actively for 45 minutes." },
       { uid: "steward-night", h: 21, m: 30, dur: 35, rrule: "FREQ=DAILY", title: "Steward · Close Laptop, Read & Night Prayer", desc: "Screens off. Read 10–15 calm minutes, pray over healing & tomorrow, sleep on time." },
       { uid: "steward-sunday", h: 18, m: 0, dur: 20, rrule: "FREQ=WEEKLY;BYDAY=SU", title: "Steward · Weekly Goals & Money Check-In", desc: "Review 5 pockets, log weight check-in, plan girlfriend date & 1 family/friend visit." }

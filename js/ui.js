@@ -23,6 +23,19 @@ window.UI = (() => {
     return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
   };
 
+  const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+  const daysAgoLabel = (iso) => {
+    if (!iso) return "Not called yet";
+    const then = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
+    if (isNaN(then)) return "";
+    const now = new Date();
+    const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
+    if (diff <= 0) return "Called today";
+    if (diff === 1) return "Called yesterday";
+    return `${diff}d ago`;
+  };
+
   const isFastingDay = (d = new Date()) => {
     const day = d.getDay(); // 3 = Wed, 5 = Fri
     return day === 3 || day === 5;
@@ -75,19 +88,119 @@ window.UI = (() => {
     toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
   };
 
+  const closeAllDrops = (except = null) => {
+    document.querySelectorAll(".cselect.open").forEach((el) => {
+      if (el !== except) {
+        el.classList.remove("open");
+        const trig = el.querySelector(".cselect-btn");
+        if (trig) trig.setAttribute("aria-expanded", "false");
+      }
+    });
+  };
+
+  const enhanceSelects = (container) => {
+    container.querySelectorAll("select.field").forEach((sel) => {
+      if (sel.dataset.enhanced) return;
+      sel.dataset.enhanced = "1";
+      sel.classList.add("cselect-native");
+
+      const wrap = document.createElement("div");
+      wrap.className = "cselect";
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cselect-btn";
+      btn.setAttribute("aria-haspopup", "listbox");
+      btn.setAttribute("aria-expanded", "false");
+
+      const menu = document.createElement("div");
+      menu.className = "cselect-menu";
+      menu.setAttribute("role", "listbox");
+
+      const sync = () => {
+        const curOpt = sel.options[sel.selectedIndex];
+        btn.innerHTML = `<span class="cselect-val">${esc(curOpt ? curOpt.textContent : "")}</span><span class="cselect-ic">${Icons("chevDown", 16)}</span>`;
+        menu.innerHTML = Array.from(sel.options).map((opt, i) => `
+          <button type="button" class="cselect-opt ${i === sel.selectedIndex ? "on" : ""}" role="option" aria-selected="${i === sel.selectedIndex ? "true" : "false"}" data-idx="${i}">
+            <span>${esc(opt.textContent)}</span>
+            ${i === sel.selectedIndex ? `<span class="cselect-chk">${Icons("check", 14)}</span>` : ""}
+          </button>
+        `).join("");
+
+        menu.querySelectorAll(".cselect-opt").forEach((optBtn) => {
+          optBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            sel.selectedIndex = Number(optBtn.dataset.idx);
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            sync();
+            closeAllDrops();
+            btn.focus();
+          });
+        });
+      };
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = !wrap.classList.contains("open");
+        closeAllDrops(wrap);
+        wrap.classList.toggle("open", willOpen);
+        btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        if (willOpen) {
+          // Flip menu upward if near bottom of sheet panel
+          const rect = btn.getBoundingClientRect();
+          const spaceBelow = window.innerHeight - rect.bottom;
+          wrap.classList.toggle("drop-up", spaceBelow < 220);
+        }
+      });
+
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const dir = e.key === "ArrowDown" ? 1 : -1;
+          const next = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + dir));
+          if (next !== sel.selectedIndex) {
+            sel.selectedIndex = next;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            sync();
+          }
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          btn.click();
+        }
+      });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(menu);
+      sync();
+    });
+  };
+
+  let lastFocus = null;
+
   const openSheet = (html, bindFn) => {
+    lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrim = document.getElementById("scrim");
     const sheet = document.getElementById("sheet");
     const body = document.getElementById("sheetBody");
-    body.innerHTML = `<div class="grab"></div>${html}`;
+    body.innerHTML = html;
+    enhanceSelects(body);
     scrim.classList.add("open");
     sheet.classList.add("open");
     if (bindFn) bindFn(body, closeSheet);
+    const firstCtrl = body.querySelector("input:not([type=hidden]), textarea, .cselect-btn, button");
+    if (firstCtrl) setTimeout(() => firstCtrl.focus({ preventScroll: true }), 50);
   };
 
   const closeSheet = () => {
+    closeAllDrops();
     document.getElementById("scrim").classList.remove("open");
     document.getElementById("sheet").classList.remove("open");
+    if (lastFocus && document.contains(lastFocus)) {
+      lastFocus.focus({ preventScroll: true });
+      lastFocus = null;
+    }
   };
 
   let askResolve = null;
@@ -116,15 +229,27 @@ window.UI = (() => {
 
   const initModals = () => {
     document.getElementById("scrim").addEventListener("click", closeSheet);
+    const closeBtn = document.getElementById("sheetCloseBtn");
+    if (closeBtn) {
+      closeBtn.innerHTML = Icons("close", 18);
+      closeBtn.addEventListener("click", closeSheet);
+    }
     document.getElementById("askScrim").addEventListener("click", () => closeAsk(false));
     document.getElementById("askNo").addEventListener("click", () => closeAsk(false));
     document.getElementById("askYes").addEventListener("click", () => closeAsk(true));
+    document.addEventListener("click", () => closeAllDrops());
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector(".cselect.open")) return closeAllDrops();
+      if (document.getElementById("ask").classList.contains("open")) return closeAsk(false);
+      if (document.getElementById("sheet").classList.contains("open")) closeSheet();
+    });
   };
 
   const uid = (prefix = "id") => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
   return {
-    esc, todayKey, weekKey, isFastingDay, greeting, daysTo2027,
+    esc, todayKey, weekKey, monthKey, daysAgoLabel, isFastingDay, greeting, daysTo2027,
     fmtNGN, fmtCompactNGN, fmtUSD, fmtDate, toast, openSheet, closeSheet, confirm, initModals, uid
   };
 })();

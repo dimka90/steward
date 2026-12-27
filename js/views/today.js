@@ -1,10 +1,4 @@
 window.TodayView = (() => {
-  let prayerTimer = null;
-  let prayerSecs = 15 * 60;
-  let prayerRunning = false;
-
-  const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-
   const render = (root, app) => {
     const st = Store.get();
     const today = UI.todayKey();
@@ -24,10 +18,6 @@ window.TodayView = (() => {
     const goalPct = goalTarget ? Math.round((goalSaved / goalTarget) * 100) : 0;
 
     const latestTx = st.transactions[0];
-    const tickerText = latestTx
-      ? `${latestTx.label} · ${latestTx.type === "in" ? "+" : "-"}${hide ? "****" : UI.fmtNGN(latestTx.amount)}`
-      : `${countdownLabel} · ${doneCount}/${totalAnchors} anchors done today`;
-
     const leanDone = !!checks["an_lean4"];
     const nightDone = !!checks["an_night"];
     const nextAnchor = st.anchors.find((a) => !checks[a.id]) || st.anchors[0];
@@ -36,6 +26,23 @@ window.TodayView = (() => {
     const dayIdx = Math.floor(Date.now() / 86400000) % ids.length;
     const todayIdentity = ids[dayIdx];
     const nextGoal = st.goals.find((g) => g.saved < g.target) || st.goals[0];
+    const callSummary = window.MoreView && MoreView.getCallSummary ? MoreView.getCallSummary(st) : { promises: [], duePeople: [] };
+    const topPromise = callSummary.promises[0];
+    const dueNames = callSummary.duePeople.slice(0, 2).map((d) => d.person.name).join(", ");
+
+    // Single smart contextual ticker (zero stacked duplicate nudges)
+    let ticker = { icon: "target", text: `${countdownLabel} · ${doneCount}/${totalAnchors} anchors done`, link: "2027", action: "goals", gold: false };
+    if (fasting) {
+      ticker = { icon: "flame", text: "Fasting day (6am–3pm) · Small calm meal at 3pm", link: "Health", action: "health", gold: true };
+    } else if (topPromise) {
+      ticker = { icon: "phone", text: `Promised to call ${topPromise.name} · ${topPromise.when || "Soon"}`, link: "Calls", action: "calls", gold: true };
+    } else if (latestTx && latestTx.date === today) {
+      ticker = { icon: "wallet", text: `${latestTx.label} · ${latestTx.type === "in" ? "+" : "-"}${hide ? "****" : UI.fmtNGN(latestTx.amount)}`, link: "Money", action: "money", gold: false };
+    } else if (callSummary.duePeople.length > 0) {
+      ticker = { icon: "phone", text: `Call Circle: ${dueNames}${callSummary.duePeople.length > 2 ? ` +${callSummary.duePeople.length - 2}` : ""} due`, link: "Calls", action: "calls", gold: false };
+    } else if (nextGoal) {
+      ticker = { icon: "target", text: `Next goal: ${nextGoal.title} (${UI.fmtCompactNGN(nextGoal.saved)}/${UI.fmtCompactNGN(nextGoal.target)})`, link: "2027", action: "goals", gold: false };
+    }
 
     root.innerHTML = `
       <div class="view">
@@ -43,30 +50,31 @@ window.TodayView = (() => {
           <div style="min-width:0">
             <div class="bc-lbl">Available Balance <button class="eye-btn" id="toggleEye1" aria-label="Toggle privacy">${Icons(hide ? "eyeOff" : "eye", 15)}</button></div>
             <div class="bc-val tnum">${hide ? "****" : UI.fmtNGN(totalBal)}</div>
-            <div class="bc-sub">${st.tithePct}% Tithe first · Survival ${hide ? "****" : UI.fmtCompactNGN(survivalPocket.balance)}</div>
+            <div class="bc-sub">${totalBal === 0 ? "Tap + Split to log income, or tap card to set pocket balances" : `${st.tithePct}% Tithe first · Survival ${hide ? "****" : UI.fmtCompactNGN(survivalPocket.balance)}`}</div>
           </div>
           <button class="bc-cta" id="quickSplitBtn">+ Split</button>
         </section>
 
-        <div class="ticker tap" id="tickerBar">
-          <span class="dot-ic">${Icons(fasting ? "flame" : "check", 15)}</span>
-          <span class="txt">${UI.esc(fasting ? "Fasting day (6am–3pm) · Small calm meal at 3pm" : (nextGoal ? `Next goal: ${nextGoal.title} (${UI.fmtCompactNGN(nextGoal.saved)}/${UI.fmtCompactNGN(nextGoal.target)})` : tickerText))}</span>
-          <span class="lnk">2027 ${Icons("chev", 14)}</span>
-        </div>
+        <button class="call-nudge ${ticker.gold ? "is-promise" : ""}" id="tickerBar">
+          <span class="cn-ic">${Icons(ticker.icon, 15)}</span>
+          <span class="cn-txt">${UI.esc(ticker.text)}</span>
+          <span class="cn-lnk">${UI.esc(ticker.link)} ${Icons("chev", 14)}</span>
+        </button>
 
         <section class="action-card" aria-label="Primary actions">
-          <button class="act-btn" id="scSplit">
-            <span class="circle">${Icons("split", 19)}</span>
-            Split Money
-          </button>
           <button class="act-btn" id="scTimer">
             <span class="circle">${Icons("clock", 19)}</span>
             ${leanDone ? `<span class="ok-dot">${Icons("check", 10)}</span>` : ""}
             Timer
           </button>
-          <button class="act-btn" id="scGoal">
-            <span class="circle">${Icons("target", 19)}</span>
-            2027 Goals
+          <button class="act-btn" id="scCalls">
+            <span class="circle">${Icons("phone", 19)}</span>
+            ${topPromise ? `<span class="ok-dot">${Icons("star", 10)}</span>` : ""}
+            Calls
+          </button>
+          <button class="act-btn" id="scTogether">
+            <span class="circle">${Icons("heart", 19)}</span>
+            Together
           </button>
           <button class="act-btn" id="scNight">
             <span class="circle">${Icons("moon", 19)}</span>
@@ -78,8 +86,8 @@ window.TodayView = (() => {
         <section class="util-grid" aria-label="Quick sections">
           <button class="util-item" id="uHealth"><span class="u-ic">${Icons("flame", 18)}</span>Health</button>
           <button class="util-item" id="uBooks"><span class="u-ic">${Icons("book", 18)}</span>Books</button>
-          <button class="util-item" id="uTogether"><span class="u-ic">${Icons("heart", 18)}</span>Together</button>
           <button class="util-item" id="uIncome"><span class="u-ic">${Icons("briefcase", 18)}</span>Pipeline</button>
+          <button class="util-item" id="uVisits"><span class="u-ic">${Icons("users", 18)}</span>Visits</button>
         </section>
 
         <section class="focus-card">
@@ -99,13 +107,25 @@ window.TodayView = (() => {
               <button class="btn small" id="addAnchorQuick">+ Add</button>
             </div>
           ` : `<div class="muted" style="font-size:12.5px">Tap + Add to create your daily anchors.</div>`}
-          <div style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:6px">
-              <span>24-Hour Budget · <b class="tnum" style="color:var(--ink)">${totalHrs.toFixed(2).replace(/\.00$/, "")}h</b></span>
-              <button id="editTimeBtn" style="border:0;background:none;color:var(--brand);font-weight:700;font-size:11.5px;padding:0">Customize</button>
+          <div class="tb-wrap">
+            <div class="tb-head">
+              <div class="tb-title">
+                <span>24-Hour Budget</span>
+                <span class="tag ${Math.abs(totalHrs - 24) < 0.05 ? "ok" : "warn"} tnum">${totalHrs.toFixed(2).replace(/\.00$/, "")}h / 24h</span>
+              </div>
+              <button class="tb-edit" id="editTimeBtn">Customize</button>
             </div>
-            <div class="time-bar" style="margin:0" role="img" aria-label="Daily 24-hour budget">
-              ${st.timeBudget.map((b) => `<span style="flex:${Math.max(0.2, Number(b.hours) || 0)};background:${b.color}" title="${UI.esc(b.label)}: ${b.hours}h"></span>`).join("")}
+            <div class="time-bar" id="timeBar" role="img" aria-label="Daily 24-hour budget">
+              ${st.timeBudget.map((b) => `<button type="button" class="tb-seg" data-tbid="${UI.esc(b.id)}" style="flex:${Math.max(0.25, Number(b.hours) || 0)};background:${b.color}" title="${UI.esc(b.label)}: ${b.hours}h" aria-label="${UI.esc(b.label)} ${b.hours} hours"></button>`).join("")}
+            </div>
+            <div class="tb-legend" id="timeLegend">
+              ${st.timeBudget.filter((b) => (Number(b.hours) || 0) > 0).map((b) => `
+                <button type="button" class="tb-item" data-tbid="${UI.esc(b.id)}">
+                  <i style="background:${b.color}"></i>
+                  <span>${UI.esc(b.label)}</span>
+                  <b class="tnum">${b.hours}h</b>
+                </button>
+              `).join("")}
             </div>
           </div>
         </section>
@@ -146,19 +166,42 @@ window.TodayView = (() => {
       app.go("money", { openSplit: true });
     });
     root.querySelector("#cardAvail").addEventListener("click", () => app.go("money"));
-    root.querySelector("#tickerBar").addEventListener("click", () => app.go("goals"));
+    root.querySelector("#tickerBar").addEventListener("click", () => {
+      if (ticker.action === "calls") app.openSub("people", { sub: "calls" });
+      else if (ticker.action === "health") app.go("goals", { sub: "health" });
+      else if (ticker.action === "money") app.go("money");
+      else app.go("goals");
+    });
 
-    root.querySelector("#scSplit").addEventListener("click", () => app.go("money", { openSplit: true }));
     root.querySelector("#scTimer").addEventListener("click", () => Timers.openStudio(app));
-    root.querySelector("#scGoal").addEventListener("click", () => app.go("goals"));
+    root.querySelector("#scCalls").addEventListener("click", () => app.openSub("people", { sub: "calls" }));
+    root.querySelector("#scTogether").addEventListener("click", () => app.openSub("together"));
     root.querySelector("#scNight").addEventListener("click", () => Timers.openStudio(app, { label: "Night Prayer", minutes: 20, anchorId: "an_night" }));
 
     root.querySelector("#uHealth").addEventListener("click", () => app.go("goals", { sub: "health" }));
     root.querySelector("#uBooks").addEventListener("click", () => app.go("learn", { sub: "books" }));
-    root.querySelector("#uTogether").addEventListener("click", () => app.openSub("together"));
     root.querySelector("#uIncome").addEventListener("click", () => app.openSub("income"));
+    root.querySelector("#uVisits").addEventListener("click", () => app.openSub("people", { sub: "rhythm" }));
 
     root.querySelector("#editTimeBtn").addEventListener("click", () => openTimeSheet(app));
+
+    // Interactive highlight when tapping/clicking any 24h budget segment or legend pill
+    let activeTb = null;
+    const tbWrap = root.querySelector(".tb-wrap");
+    if (tbWrap) {
+      const syncTb = () => {
+        tbWrap.classList.toggle("has-active", !!activeTb);
+        tbWrap.querySelectorAll("[data-tbid]").forEach((el) => {
+          el.classList.toggle("active", el.dataset.tbid === activeTb);
+        });
+      };
+      tbWrap.querySelectorAll("[data-tbid]").forEach((el) => {
+        el.addEventListener("click", () => {
+          activeTb = activeTb === el.dataset.tbid ? null : el.dataset.tbid;
+          syncTb();
+        });
+      });
+    }
     root.querySelector("#editIdentityBtn").addEventListener("click", () => openIdentitySheet(app));
     root.querySelector("#vsWeight").addEventListener("click", () => app.go("goals", { sub: "health" }));
     root.querySelector("#vsLean").addEventListener("click", () => app.go("learn", { sub: "lean4" }));
@@ -189,7 +232,6 @@ window.TodayView = (() => {
       const checks = st.dailyChecks[today] || {};
       const done = st.anchors.filter((a) => checks[a.id]).length;
       body.innerHTML = `
-        <div class="grab"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
           <div>
             <h3>Today's Anchors (${done}/${st.anchors.length})</h3>
@@ -246,7 +288,6 @@ window.TodayView = (() => {
       const st = Store.get();
       const ids = st.identities || [];
       body.innerHTML = `
-        <div class="grab"></div>
         <h3>Who I Am Becoming</h3>
         <p class="sheet-sub">One declaration rotates onto your Today screen daily. Speak it and live it.</p>
         <div class="card" style="margin-bottom:10px">
@@ -424,91 +465,6 @@ window.TodayView = (() => {
         });
         close();
         UI.toast(isEdit ? "Anchor updated" : "Anchor added");
-        app.render();
-      });
-    });
-  };
-
-  const openNightPrayerSheet = (app) => {
-    clearInterval(prayerTimer);
-    prayerRunning = false;
-    prayerSecs = 15 * 60;
-
-    UI.openSheet(`
-      <h3>Night Prayer Before Sleep</h3>
-      <p class="sheet-sub">Close screens, read calmly, commit your healing, dreams & loved ones to God, then rest in peace (Psalm 4:8).</p>
-      <div class="timer-card">
-        <div class="chips" style="justify-content:center;margin-bottom:8px">
-          <button class="chip on" data-mins="15">15 min</button>
-          <button class="chip" data-mins="20">20 min</button>
-          <button class="chip" data-mins="30">30 min watch</button>
-        </div>
-        <div class="timer-clock" id="npClock">${fmtClock(prayerSecs)}</div>
-        <div class="timer-acts">
-          <button class="btn primary" id="npToggle">${Icons("play", 16)} Start prayer</button>
-          <button class="btn" id="npReset">${Icons("refresh", 16)}</button>
-        </div>
-      </div>
-      <button class="btn gold block" id="npDone" style="margin-top:8px">${Icons("check", 17)} Mark Tonight's Prayer Done</button>
-    `, (body, close) => {
-      const clockEl = body.querySelector("#npClock");
-      const toggleBtn = body.querySelector("#npToggle");
-
-      const updateClock = () => {
-        clockEl.textContent = fmtClock(prayerSecs);
-        toggleBtn.innerHTML = prayerRunning ? `${Icons("pause", 16)} Pause` : `${Icons("play", 16)} Start prayer`;
-      };
-
-      body.querySelectorAll("[data-mins]").forEach((chip) => {
-        chip.addEventListener("click", () => {
-          clearInterval(prayerTimer);
-          prayerRunning = false;
-          prayerSecs = Number(chip.dataset.mins) * 60;
-          body.querySelectorAll("[data-mins]").forEach((c) => c.classList.remove("on"));
-          chip.classList.add("on");
-          updateClock();
-        });
-      });
-
-      toggleBtn.addEventListener("click", () => {
-        if (prayerRunning) {
-          clearInterval(prayerTimer);
-          prayerRunning = false;
-        } else {
-          prayerRunning = true;
-          prayerTimer = setInterval(() => {
-            if (prayerSecs > 0) {
-              prayerSecs--;
-              clockEl.textContent = fmtClock(prayerSecs);
-            } else {
-              clearInterval(prayerTimer);
-              prayerRunning = false;
-              updateClock();
-              UI.toast("Peaceful night prayer complete");
-            }
-          }, 1000);
-        }
-        updateClock();
-      });
-
-      body.querySelector("#npReset").addEventListener("click", () => {
-        clearInterval(prayerTimer);
-        prayerRunning = false;
-        const active = body.querySelector("[data-mins].on");
-        prayerSecs = (active ? Number(active.dataset.mins) : 15) * 60;
-        updateClock();
-      });
-
-      body.querySelector("#npDone").addEventListener("click", () => {
-        clearInterval(prayerTimer);
-        prayerRunning = false;
-        const today = UI.todayKey();
-        Store.update((s) => {
-          s.dailyChecks[today] = s.dailyChecks[today] || {};
-          s.dailyChecks[today]["an_night"] = true;
-        });
-        close();
-        UI.toast("Night prayer marked complete");
         app.render();
       });
     });

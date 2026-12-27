@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Steward</title>
   <meta name="description" content="Personal offline companion for time, tithe & money pockets, 2027 vision, Lean 4, AI growth, and relationships." />
-  <meta name="theme-color" content="#111214" id="themeColor" />
+  <meta name="theme-color" content="#0d1012" id="themeColor" />
   <script>
     try {
       const saved = localStorage.getItem("steward.theme");
       const mode = saved || "dark";
       if (mode === "dark") {
         document.documentElement.dataset.theme = "dark";
-        document.getElementById("themeColor").content = "#111214";
+        document.getElementById("themeColor").content = "#0d1012";
       } else {
-        document.getElementById("themeColor").content = "#f4f7f6";
+        document.getElementById("themeColor").content = "#f6f7f6";
       }
     } catch {}
   </script>
@@ -23,8 +23,8 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/app.css?v=12" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css?v=23" />
 </head>
 <body>
   <div class="wrap">
@@ -58,7 +58,14 @@
 
   <div class="scrim" id="scrim"></div>
   <div class="sheet" id="sheet" role="dialog" aria-modal="true">
-    <div class="panel" id="sheetBody"></div>
+    <div class="panel">
+      <div class="sheet-bar">
+        <span class="sheet-spacer"></span>
+        <div class="grab"></div>
+        <button class="sheet-close" id="sheetCloseBtn" aria-label="Close"></button>
+      </div>
+      <div id="sheetBody"></div>
+    </div>
   </div>
 
   <div class="scrim" id="askScrim" style="z-index:40"></div>
@@ -82,15 +89,15 @@
     <b>Tap to refresh</b>
   </button>
 
-  <script src="js/icons.js?v=12"></script>
-  <script src="js/store.js?v=12"></script>
-  <script src="js/ui.js?v=12"></script>
-  <script src="js/timers.js?v=12"></script>
-  <script src="js/views/today.js?v=12"></script>
-  <script src="js/views/money.js?v=14"></script>
-  <script src="js/views/goals.js?v=14"></script>
-  <script src="js/views/learn.js?v=12"></script>
-  <script src="js/views/more.js?v=13"></script>
-  <script src="js/main.js?v=13"></script>
+  <script src="js/icons.js?v=18"></script>
+  <script src="js/store.js?v=16"></script>
+  <script src="js/ui.js?v=21"></script>
+  <script src="js/timers.js?v=18"></script>
+  <script src="js/views/today.js?v=23"></script>
+  <script src="js/views/money.js?v=21"></script>
+  <script src="js/views/goals.js?v=21"></script>
+  <script src="js/views/learn.js?v=21"></script>
+  <script src="js/views/more.js?v=21"></script>
+  <script src="js/main.js?v=21"></script>
 </body>
 </html>

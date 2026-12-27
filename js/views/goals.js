@@ -45,10 +45,11 @@ window.GoalsView = (() => {
           <div class="kicker">2027 Vision · ${doneGoals}/${st.goals.length} achieved</div>
           <span class="tnum" style="font-size:12px;font-weight:700;opacity:.85">${pct}%</span>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0 12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0 6px">
           <div class="big tnum" style="margin:0">${UI.fmtCompactNGN(totalSaved)} <span style="font-size:14px;font-weight:500;opacity:.75">/ ${UI.fmtCompactNGN(totalTarget)}</span></div>
           <button class="pill-btn solid" id="addGoalBtn">+ Add goal</button>
         </div>
+        <div class="sub tnum" style="margin-bottom:10px">≈ ${UI.fmtUSD(totalSaved, rate)} / ${UI.fmtUSD(totalTarget, rate)} USD</div>
         <div style="height:5px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden">
           <i style="display:block;height:100%;width:${pct}%;background:#fde68a;border-radius:4px"></i>
         </div>
@@ -75,6 +76,7 @@ window.GoalsView = (() => {
                 <span>Saved <b>${UI.fmtNGN(g.saved)}</b></span>
                 <span>Target ${UI.fmtNGN(g.target)}</span>
               </div>
+              ${g.note ? `<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${UI.esc(g.note)}</div>` : ""}
               <div class="progress"><i style="width:${gp}%"></i></div>
             </div>
           `;
@@ -155,6 +157,9 @@ window.GoalsView = (() => {
 
   const openGoalEditSheet = (goal, app) => {
     const isEdit = !!goal;
+    const catOpts = ["Housing", "Workspace", "Gadgets", "Mobility", "Legacy", "Health", "Personal"];
+    const curCat = goal && goal.category ? goal.category : "Personal";
+    if (curCat && !catOpts.includes(curCat)) catOpts.unshift(curCat);
     UI.openSheet(`
       <h3>${isEdit ? "Edit 2027 Goal" : "Add New Goal"}</h3>
       <p class="sheet-sub">Write the vision plainly — customize any item, amount, or quarter.</p>
@@ -163,7 +168,9 @@ window.GoalsView = (() => {
       <div class="two" style="margin-top:0">
         <div>
           <label class="label">Category</label>
-          <input class="field" id="geCat" placeholder="Housing, Gadgets, Legacy..." value="${UI.esc(goal ? goal.category : "Personal")}" />
+          <select class="field" id="geCat">
+            ${catOpts.map((c) => `<option ${curCat === c ? "selected" : ""}>${UI.esc(c)}</option>`).join("")}
+          </select>
         </div>
         <div>
           <label class="label">Target window</label>
@@ -262,6 +269,22 @@ window.GoalsView = (() => {
             </div>
             <p class="note" style="margin-top:8px">Dropping belly weight (~1.5 kg/month) directly relieves hiatal hernia upward pressure, trims chest fat, and restores breathing for football.</p>
           </div>
+          <div class="h">
+            <span>Recent Check-Ins <small>${logs.length} logged</small></span>
+          </div>
+          <div class="card">
+            ${logs.length === 0
+              ? `<div class="empty">Tap <b>Log check-in</b> above to record your weight, stomach comfort, and migraine status.</div>`
+              : logs.slice().reverse().slice(0, 6).map((lg) => `
+                <div class="row tap" data-hlog="${UI.esc(lg.id)}">
+                  <div class="what">
+                    <b class="tnum">${Number(lg.weight).toFixed(1)} kg <span class="tag plain">${UI.fmtDate(lg.date)}</span></b>
+                    <span class="clamp1">Stomach: ${UI.esc(lg.stomach || "Calm")} · Migraine: ${UI.esc(lg.migraine || "Calm")}${lg.note ? ` · ${UI.esc(lg.note)}` : ""}</span>
+                  </div>
+                  <span class="chev">${Icons("chev", 15)}</span>
+                </div>
+              `).join("")}
+          </div>
         </div>
 
         <div class="desk-col">
@@ -273,7 +296,8 @@ window.GoalsView = (() => {
             ${h.footballSteps.map((fs) => `
               <div class="row ${fs.done ? "done" : ""}">
                 <button class="check-btn ${fs.done ? "on" : ""}" data-fb="${UI.esc(fs.id)}">${fs.done ? Icons("check", 13) : ""}</button>
-                <div class="what"><b>${UI.esc(fs.title)}</b></div>
+                <div class="what tap" data-fb-edit="${UI.esc(fs.id)}"><b>${UI.esc(fs.title)}</b></div>
+                <span class="chev">${Icons("chev", 15)}</span>
               </div>
             `).join("")}
           </div>
@@ -288,11 +312,18 @@ window.GoalsView = (() => {
       </div>
     `;
 
-    slot.querySelector("#logHealthBtn").addEventListener("click", () => openHealthLogSheet(latest.weight, app));
+    slot.querySelector("#logHealthBtn").addEventListener("click", () => openHealthLogSheet(null, latest.weight, app));
     slot.querySelector("#editTargetWeightBtn").addEventListener("click", () => openTargetWeightSheet(app));
-    slot.querySelector("#addFbStepBtn").addEventListener("click", () => openAddFbSheet(app));
+    slot.querySelector("#addFbStepBtn").addEventListener("click", () => openFbSheet(null, app));
+    slot.querySelectorAll("[data-hlog]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const lg = Store.get().health.logs.find((x) => x.id === row.dataset.hlog);
+        if (lg) openHealthLogSheet(lg, lg.weight, app);
+      });
+    });
     slot.querySelectorAll("[data-fb]").forEach((b) => {
-      b.addEventListener("click", () => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
         Store.update((s) => {
           const step = s.health.footballSteps.find((x) => x.id === b.dataset.fb);
           if (step) step.done = !step.done;
@@ -300,51 +331,73 @@ window.GoalsView = (() => {
         renderHealth(slot, Store.get(), app);
       });
     });
+    slot.querySelectorAll("[data-fb-edit]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const step = Store.get().health.footballSteps.find((x) => x.id === el.dataset.fbEdit);
+        if (step) openFbSheet(step, app);
+      });
+    });
   };
 
-  const openHealthLogSheet = (lastW, app) => {
+  const openHealthLogSheet = (entry, lastW, app) => {
+    const isEdit = !!entry;
     UI.openSheet(`
-      <h3>Log Health Check-In</h3>
-      <p class="sheet-sub">Track weight, stomach comfort (hiatal hernia), and migraines.</p>
-      <label class="label">Current weight (kg)</label>
-      <input class="field tnum" id="hlW" type="number" step="0.1" value="${lastW}" />
+      <h3>${isEdit ? "Edit Health Check-In" : "Log Health Check-In"}</h3>
+      <p class="sheet-sub">${isEdit ? UI.fmtDate(entry.date) : "Track weight, stomach comfort (hiatal hernia), and migraines."}</p>
+      <label class="label">Weight (kg)</label>
+      <input class="field tnum" id="hlW" type="number" step="0.1" value="${isEdit ? entry.weight : lastW}" />
       <div class="two" style="margin-top:0">
         <div>
           <label class="label">Stomach / Hernia</label>
           <select class="field" id="hlStomach">
-            <option>Calm</option><option>Mild</option><option>Flared</option>
+            ${["Calm", "Mild", "Flared"].map((v) => `<option ${isEdit && entry.stomach === v ? "selected" : ""}>${v}</option>`).join("")}
           </select>
         </div>
         <div>
           <label class="label">Migraine</label>
           <select class="field" id="hlMig">
-            <option>Calm</option><option>Mild</option><option>Strong</option>
+            ${["Calm", "Mild", "Strong"].map((v) => `<option ${isEdit && entry.migraine === v ? "selected" : ""}>${v}</option>`).join("")}
           </select>
         </div>
       </div>
       <label class="label">Note (food, workout, trigger)</label>
-      <input class="field" id="hlNote" placeholder="e.g. 30-min incline walk, felt great" />
+      <input class="field" id="hlNote" value="${UI.esc(isEdit ? entry.note || "" : "")}" placeholder="e.g. 30-min incline walk, felt great" />
       <div class="two">
-        <button class="btn" id="hlCancel">Cancel</button>
-        <button class="btn primary" id="hlSave">Save check-in</button>
+        ${isEdit ? `<button class="btn danger" id="hlDel">Delete</button>` : `<button class="btn" id="hlCancel">Cancel</button>`}
+        <button class="btn primary" id="hlSave">${isEdit ? "Save changes" : "Save check-in"}</button>
       </div>
     `, (body, close) => {
-      body.querySelector("#hlCancel").addEventListener("click", close);
+      if (isEdit) {
+        body.querySelector("#hlDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Delete check-in?", text: `Remove the ${entry.weight} kg check-in from ${UI.fmtDate(entry.date)}?`, yes: "Delete", danger: true });
+          if (!ok) return;
+          Store.update((s) => { s.health.logs = s.health.logs.filter((x) => x.id !== entry.id); });
+          close();
+          UI.toast("Check-in removed");
+          app.render();
+        });
+      } else {
+        body.querySelector("#hlCancel").addEventListener("click", close);
+      }
       body.querySelector("#hlSave").addEventListener("click", () => {
         const weight = parseFloat(body.querySelector("#hlW").value);
         if (!weight || weight < 30 || weight > 250) return UI.toast("Enter a valid weight in kg");
+        const rec = {
+          weight,
+          stomach: body.querySelector("#hlStomach").value,
+          migraine: body.querySelector("#hlMig").value,
+          note: body.querySelector("#hlNote").value.trim()
+        };
         Store.update((s) => {
-          s.health.logs.push({
-            id: UI.uid("w"),
-            date: UI.todayKey(),
-            weight,
-            stomach: body.querySelector("#hlStomach").value,
-            migraine: body.querySelector("#hlMig").value,
-            note: body.querySelector("#hlNote").value.trim()
-          });
+          if (isEdit) {
+            const target = s.health.logs.find((x) => x.id === entry.id);
+            if (target) Object.assign(target, rec);
+          } else {
+            s.health.logs.push({ id: UI.uid("w"), date: UI.todayKey(), ...rec });
+          }
         });
         close();
-        UI.toast("Health check-in saved");
+        UI.toast(isEdit ? "Check-in updated" : "Health check-in saved");
         app.render();
       });
     });
@@ -373,23 +426,42 @@ window.GoalsView = (() => {
     });
   };
 
-  const openAddFbSheet = (app) => {
+  const openFbSheet = (step, app) => {
+    const isEdit = !!step;
     UI.openSheet(`
-      <h3>Add Football / Fitness Milestone</h3>
+      <h3>${isEdit ? "Edit Fitness Milestone" : "Add Football / Fitness Milestone"}</h3>
       <label class="label">Milestone</label>
-      <input class="field" id="fbTitle" placeholder="e.g. Complete 10 days without soda" />
+      <input class="field" id="fbTitle" value="${UI.esc(isEdit ? step.title : "")}" placeholder="e.g. Complete 10 days without soda" />
       <div class="two">
-        <button class="btn" id="fbCancel">Cancel</button>
-        <button class="btn primary" id="fbSave">Add</button>
+        ${isEdit ? `<button class="btn danger" id="fbDel">Delete</button>` : `<button class="btn" id="fbCancel">Cancel</button>`}
+        <button class="btn primary" id="fbSave">${isEdit ? "Save" : "Add"}</button>
       </div>
     `, (body, close) => {
-      body.querySelector("#fbCancel").addEventListener("click", close);
+      if (isEdit) {
+        body.querySelector("#fbDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Remove milestone?", text: `Delete "${step.title}"?`, yes: "Delete", danger: true });
+          if (!ok) return;
+          Store.update((s) => { s.health.footballSteps = s.health.footballSteps.filter((x) => x.id !== step.id); });
+          close();
+          UI.toast("Milestone removed");
+          app.render();
+        });
+      } else {
+        body.querySelector("#fbCancel").addEventListener("click", close);
+      }
       body.querySelector("#fbSave").addEventListener("click", () => {
         const title = body.querySelector("#fbTitle").value.trim();
         if (!title) return UI.toast("Enter a milestone");
-        Store.update((s) => { s.health.footballSteps.push({ id: UI.uid("fb"), title, done: false }); });
+        Store.update((s) => {
+          if (isEdit) {
+            const t = s.health.footballSteps.find((x) => x.id === step.id);
+            if (t) t.title = title;
+          } else {
+            s.health.footballSteps.push({ id: UI.uid("fb"), title, done: false });
+          }
+        });
         close();
-        UI.toast("Milestone added");
+        UI.toast(isEdit ? "Milestone updated" : "Milestone added");
         app.render();
       });
     });

@@ -1,4 +1,4 @@
-const CACHE = "steward-v14";
+const CACHE = "steward-v23";
 const ASSETS = [
   "./",
   "./index.html",
@@ -50,6 +50,12 @@ self.addEventListener("fetch", (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() =>
+        caches.match(e.request, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          if (e.request.mode === "navigate") return caches.match("./index.html", { ignoreSearch: true });
+          return undefined;
+        })
+      )
   );
 });

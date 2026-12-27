@@ -1,6 +1,7 @@
 window.MoneyView = (() => {
   let breakdownOpen = false;
   let tabMode = "pockets";
+  let showAllTx = false;
 
   const render = (root, app, opts = {}) => {
     const st = Store.get();
@@ -11,19 +12,9 @@ window.MoneyView = (() => {
     const otherPockets = st.pockets.filter((p) => !p.isTithe);
     const pctSum = otherPockets.reduce((s, p) => s + (Number(p.pct) || 0), 0);
 
-    const quickPockets = [
-      { id: "pk_tithe", label: "Tithe", icon: "heart", gold: true },
-      { id: "pk_survival", label: "Survival", icon: "wallet" },
-      { id: "pk_health", label: "Health", icon: "shield" },
-      { id: "pk_goals", label: "2027", icon: "target" },
-      { id: "pk_care", label: "Care", icon: "users" }
-    ];
-
-    const floorItems = [
-      ["Food", "₦100k"], ["Data", "₦36k"], ["AI Subs", "₦35k"],
-      ["Lights", "₦20k"], ["Meds", "₦20k"], ["Gas", "₦15k"],
-      ["Gym", "₦15k"], ["Care", "₦60k"], ["Shield", "₦50k"]
-    ];
+    const floorItems = st.livingFloor || [];
+    const floorTotal = floorItems.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+    const visibleTx = showAllTx ? st.transactions : st.transactions.slice(0, 12);
 
     root.innerHTML = `
       <div class="view">
@@ -38,7 +29,7 @@ window.MoneyView = (() => {
             </div>
             <div class="wealth-right">
               <div class="r-lbl">Tithe (${st.tithePct}% First)</div>
-              <div class="r-val tnum">${hide ? "****" : UI.fmtNGN(tithePocket ? tithePocket.balance : 0)} ${Icons("chev", 14)}</div>
+              <button class="wealth-tithe-btn tnum" id="openTitheBtn" aria-label="Manage Tithe pocket">${hide ? "****" : UI.fmtNGN(tithePocket ? tithePocket.balance : 0)} ${Icons("chev", 14)}</button>
               <div style="margin-top:8px">
                 <button class="wealth-cta" id="splitIncomeBtn">+ Split Income</button>
               </div>
@@ -62,18 +53,9 @@ window.MoneyView = (() => {
           ` : ""}
         </section>
 
-        <section class="pocket-strip" aria-label="Quick pocket actions">
-          ${quickPockets.map((qp) => `
-            <button class="pk-pill ${qp.gold ? "gold" : ""}" data-qp="${qp.id}">
-              <span class="pk-ic">${Icons(qp.icon, 19)}</span>
-              ${qp.label}
-            </button>
-          `).join("")}
-        </section>
-
-        <div class="seg" style="margin-top:10px">
+        <div class="seg" style="margin-top:12px">
           <button class="${tabMode === "pockets" ? "on" : ""}" data-mtab="pockets">Pockets (${st.pockets.length})</button>
-          <button class="${tabMode === "floor" ? "on" : ""}" data-mtab="floor">Floor ₦387k</button>
+          <button class="${tabMode === "floor" ? "on" : ""}" data-mtab="floor">Floor ${UI.fmtCompactNGN(floorTotal)}</button>
           <button class="${tabMode === "activity" ? "on" : ""}" data-mtab="activity">Activity</button>
         </div>
 
@@ -96,18 +78,18 @@ window.MoneyView = (() => {
           </div>
         ` : tabMode === "floor" ? `
           <div class="h" style="margin:12px 0 4px">
-            <span>Monthly Living Floor</span>
-            <small class="tnum">₦387k/mo · ~$250</small>
+            <span>Monthly Living Floor <small class="tnum">${UI.fmtCompactNGN(floorTotal)}/mo · ~${UI.fmtUSD(floorTotal, rate)}</small></span>
+            <button id="addFloorBtn">+ Add item</button>
           </div>
           <div class="floor-grid">
-            ${floorItems.map(([k, v]) => `<div class="fl-tile"><span>${k}</span><b class="tnum">${v}</b></div>`).join("")}
+            ${floorItems.map((f) => `<button class="fl-tile tap" style="text-align:left" data-fl="${UI.esc(f.id)}"><span>${UI.esc(f.name)}</span><b class="tnum">${UI.fmtCompactNGN(f.amount)}</b></button>`).join("")}
           </div>
-          <p class="note">Never keep all money in one account. Split every inflow the same day it lands.</p>
+          <p class="note">Tap any item to adjust. Never keep all money in one account — split every inflow the same day it lands.</p>
         ` : `
           <div class="card" style="margin-top:10px">
             ${st.transactions.length === 0
               ? `<div class="empty">No splits or expenses logged yet. Tap <b>+ Split Income</b> above.</div>`
-              : st.transactions.slice(0, 12).map((tx) => `
+              : visibleTx.map((tx) => `
                 <div class="row tap" data-tx="${UI.esc(tx.id)}">
                   <div class="ico-box ${tx.type === "in" ? "ok" : "warn"}">${Icons(tx.type === "in" ? "split" : "wallet", 16)}</div>
                   <div class="what">
@@ -119,6 +101,7 @@ window.MoneyView = (() => {
                 </div>
               `).join("")}
           </div>
+          ${st.transactions.length > 12 ? `<button class="btn block" id="toggleAllTxBtn" style="margin-top:10px">${showAllTx ? "Show recent 12" : `Show all ${st.transactions.length} entries`}</button>` : ""}
           ${st.transactions.length > 0 ? `<p class="note">Tap any entry to edit or delete &amp; undo its balance change.</p>` : ""}
         `}
       </div>
@@ -132,9 +115,22 @@ window.MoneyView = (() => {
       breakdownOpen = !breakdownOpen;
       render(root, app);
     });
+    const titheBtn = root.querySelector("#openTitheBtn");
+    if (titheBtn && tithePocket) titheBtn.addEventListener("click", () => openPocketManageSheet(tithePocket, app));
     root.querySelector("#splitIncomeBtn").addEventListener("click", () => openSplitSheet(app));
+    const toggleTxBtn = root.querySelector("#toggleAllTxBtn");
+    if (toggleTxBtn) toggleTxBtn.addEventListener("click", () => { showAllTx = !showAllTx; render(root, app); });
     const addBtn = root.querySelector("#addPocketBtn");
     if (addBtn) addBtn.addEventListener("click", () => openPocketEditSheet(null, app));
+    const addFloorBtn = root.querySelector("#addFloorBtn");
+    if (addFloorBtn) addFloorBtn.addEventListener("click", () => openFloorEditSheet(null, app));
+
+    root.querySelectorAll("[data-fl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = (Store.get().livingFloor || []).find((f) => f.id === btn.dataset.fl);
+        if (item) openFloorEditSheet(item, app);
+      });
+    });
 
     root.querySelectorAll("[data-mtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -187,6 +183,14 @@ window.MoneyView = (() => {
         pct: p.pct,
         amount: Math.round(rem * ((Number(p.pct) || 0) / pctTotal))
       }));
+      // Assign any ₦1-2 rounding remainder to the largest pocket so tithe + lines === ngn exactly
+      if (lines.length > 0 && ngn > 0) {
+        const diff = rem - lines.reduce((s, l) => s + l.amount, 0);
+        if (diff !== 0) {
+          const biggest = lines.reduce((best, cur) => (cur.amount > best.amount ? cur : best), lines[0]);
+          biggest.amount = Math.max(0, biggest.amount + diff);
+        }
+      }
       return { ngn, tithe, rem, lines };
     };
 
@@ -456,6 +460,9 @@ window.MoneyView = (() => {
     `, (body, close) => {
       if (isEdit && !isTithe) {
         body.querySelector("#peDel").addEventListener("click", async () => {
+          if ((Number(pocket.balance) || 0) > 0) {
+            return UI.toast("Set balance to ₦0 before deleting this pocket");
+          }
           const ok = await UI.confirm({ title: "Delete pocket?", text: `Remove "${pocket.name}" from your money pockets?`, yes: "Delete", danger: true });
           if (!ok) return;
           Store.update((s) => { s.pockets = s.pockets.filter((p) => p.id !== pocket.id); });
@@ -476,14 +483,89 @@ window.MoneyView = (() => {
         Store.update((s) => {
           if (isEdit) {
             const pk = s.pockets.find((p) => p.id === pocket.id);
-            if (pk) Object.assign(pk, { name, pct, balance, monthlyTarget, note });
+            if (pk) {
+              const prevBal = Number(pk.balance) || 0;
+              Object.assign(pk, { name, pct, balance, monthlyTarget, note });
+              if (balance !== prevBal) {
+                const diff = balance - prevBal;
+                s.transactions.unshift({
+                  id: UI.uid("tx"),
+                  type: diff > 0 ? "in" : "out",
+                  date: UI.todayKey(),
+                  amount: Math.abs(diff),
+                  label: `${name} adjusted`,
+                  note: "Balance updated in pocket settings",
+                  pocketId: pk.id,
+                  deltas: [{ pocketId: pk.id, delta: diff }]
+                });
+              }
+            }
             if (isTithe) s.tithePct = pct;
           } else {
-            s.pockets.push({ id: UI.uid("pk"), name, pct, balance, monthlyTarget, isTithe: false, note });
+            const newId = UI.uid("pk");
+            s.pockets.push({ id: newId, name, pct, balance, monthlyTarget, isTithe: false, note });
+            if (balance > 0) {
+              s.transactions.unshift({
+                id: UI.uid("tx"),
+                type: "in",
+                date: UI.todayKey(),
+                amount: balance,
+                label: `${name} opening balance`,
+                note: "",
+                pocketId: newId,
+                deltas: [{ pocketId: newId, delta: balance }]
+              });
+            }
           }
         });
         close();
         UI.toast(isEdit ? "Pocket saved" : "Pocket created");
+        app.render();
+      });
+    });
+  };
+
+  const openFloorEditSheet = (item, app) => {
+    const isEdit = !!item;
+    UI.openSheet(`
+      <h3>${isEdit ? "Edit Floor Item" : "Add Living Floor Item"}</h3>
+      <p class="sheet-sub">Keep your monthly survival baseline accurate.</p>
+      <label class="label">Category name</label>
+      <input class="field" id="flName" value="${UI.esc(item ? item.name : "")}" placeholder="e.g. Transport, Rent, Food" />
+      <label class="label">Monthly amount (₦)</label>
+      <input class="field tnum" id="flAmt" type="number" min="0" value="${item ? item.amount : ""}" placeholder="e.g. 30000" />
+      <div class="two">
+        ${isEdit ? `<button class="btn danger" id="flDel">Delete</button>` : `<button class="btn" id="flCancel">Cancel</button>`}
+        <button class="btn primary" id="flSave">${isEdit ? "Save changes" : "Add item"}</button>
+      </div>
+    `, (body, close) => {
+      if (isEdit) {
+        body.querySelector("#flDel").addEventListener("click", async () => {
+          const ok = await UI.confirm({ title: "Remove item?", text: `Delete "${item.name}" from your monthly living floor?`, yes: "Delete", danger: true });
+          if (!ok) return;
+          Store.update((s) => { s.livingFloor = (s.livingFloor || []).filter((f) => f.id !== item.id); });
+          close();
+          UI.toast("Floor item removed");
+          app.render();
+        });
+      } else {
+        body.querySelector("#flCancel").addEventListener("click", close);
+      }
+      body.querySelector("#flSave").addEventListener("click", () => {
+        const name = body.querySelector("#flName").value.trim();
+        const amount = Math.max(0, Math.round(Number(body.querySelector("#flAmt").value) || 0));
+        if (!name) return UI.toast("Enter a category name");
+        Store.update((s) => {
+          s.livingFloor = s.livingFloor || [];
+          if (isEdit) {
+            const f = s.livingFloor.find((x) => x.id === item.id);
+            if (f) Object.assign(f, { name, amount });
+          } else {
+            s.livingFloor.push({ id: UI.uid("fl"), name, amount });
+          }
+        });
+        close();
+        UI.toast(isEdit ? "Floor item updated" : "Floor item added");
         app.render();
       });
     });
