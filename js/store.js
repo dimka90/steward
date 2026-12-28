@@ -73,6 +73,19 @@ window.Store = (() => {
       { id: "fl_shield", name: "Shield", amount: 50000 }
     ],
     transactions: [],
+    shared: {
+      holding: [],
+      funds: [
+        {
+          id: "jf_biz",
+          name: "Business Contribution",
+          target: 0,
+          note: "Joint business fund with my friend",
+          members: ["Yilrit", "Friend"],
+          entries: []
+        }
+      ]
+    },
     goals: [
       { id: "g_desk", title: "Dental, Headset, Chair & 27\" Monitor", category: "Workspace", quarter: "Q1 2027", target: 550000, saved: 0, note: "Dental whitening + ergonomic setup for posture, migraines & remote interviews." },
       { id: "g_house", title: "Rayfield, Jos House (1st Year + Fees)", category: "Housing", quarter: "Q1–Q2 2027", target: 1000000, saved: 0, note: "Peaceful Rayfield environment; move calmly with cash in hand." },
@@ -171,6 +184,9 @@ window.Store = (() => {
     if (!Array.isArray(out.books)) out.books = base.books;
     if (!Array.isArray(out.aiLogs)) out.aiLogs = base.aiLogs;
     if (!Array.isArray(out.transactions)) out.transactions = [];
+    out.shared = { ...base.shared, ...(saved.shared || {}) };
+    if (!Array.isArray(out.shared.holding)) out.shared.holding = [];
+    if (!Array.isArray(out.shared.funds)) out.shared.funds = base.shared.funds;
     if (!Array.isArray(out.visits)) out.visits = [];
     if (!Array.isArray(out.outreach)) out.outreach = base.outreach;
     return out;
