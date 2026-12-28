@@ -122,68 +122,41 @@ window.MoneyView = (() => {
             `).join("")}
           </div>
         ` : tabMode === "shared" ? `
-          <section class="shared-summary" aria-label="Shared money totals">
-            <div class="cs-cell">
-              <span>Holding for Others</span>
-              <b class="tnum ${holdingTotal > 0 ? "gold" : ""}">${hide ? "****" : UI.fmtNGN(holdingTotal)}</b>
-            </div>
-            <div class="cs-cell">
-              <span>Joint Business Pool</span>
-              <b class="tnum ${fundsTotal > 0 ? "ok" : ""}">${hide ? "****" : UI.fmtNGN(fundsTotal)}</b>
-            </div>
-          </section>
-          <p class="note">Kept strictly separate from your personal Total Balance &amp; 10% Tithe so you never mix funds.</p>
-
-          <div class="h">
-            <span>Joint Business Contributions <small>${fundsList.length}</small></span>
+          <div class="h" style="margin:14px 0 8px">
+            <span>Joint Business <small class="tnum">${hide ? "****" : UI.fmtCompactNGN(fundsTotal)}</small></span>
             <button id="addFundBtn">+ New fund</button>
           </div>
-          <div class="desk-cards">
+          <div class="card">
             ${fundsList.length === 0
-              ? `<div class="card"><div class="empty">Track a shared business or group contribution with a friend. Tap <b>+ New fund</b> to start.</div></div>`
+              ? `<div class="empty">No joint funds yet. Tap <b>+ New fund</b> to start one with a partner.</div>`
               : fundsList.map((f) => {
                 const stats = calcFundStats(f);
-                const pct = f.target > 0 ? Math.min(100, Math.round((stats.totalContributed / f.target) * 100)) : 0;
+                const splitLine = stats.members.map((m) => {
+                  const amt = stats.byMember[m] || 0;
+                  const share = stats.totalContributed > 0 ? ` (${Math.round((amt / stats.totalContributed) * 100)}%)` : "";
+                  return `${m} ${hide ? "****" : UI.fmtCompactNGN(amt)}${share}`;
+                }).join(" · ");
                 return `
-                  <div class="goal-tile">
-                    <div class="goal-top">
-                      <div style="min-width:0">
-                        <b>${UI.esc(f.name)}</b>
-                        <span class="sub">${UI.esc(f.note || f.members.join(" & "))}</span>
-                      </div>
-                      <b class="tnum" style="font-size:1.05rem;color:var(--ok);white-space:nowrap">${hide ? "****" : UI.fmtNGN(stats.poolBalance)}</b>
+                  <div class="row tap" data-fund="${UI.esc(f.id)}">
+                    <div class="ico-box ok">${Icons("briefcase", 17)}</div>
+                    <div class="what">
+                      <b>${UI.esc(f.name)}</b>
+                      <span class="clamp1 tnum">${UI.esc(splitLine)}</span>
                     </div>
-                    ${f.target > 0 ? `
-                      <div class="goal-nums">
-                        <span>Contributed <b class="tnum">${hide ? "****" : UI.fmtCompactNGN(stats.totalContributed)}</b></span>
-                        <span class="tnum">Target ${UI.fmtCompactNGN(f.target)} (${pct}%)</span>
-                      </div>
-                      <div class="progress" style="margin-bottom:10px"><i style="width:${pct}%"></i></div>
-                    ` : ""}
-                    <div class="member-chips">
-                      ${stats.members.map((m) => {
-                        const amt = stats.byMember[m] || 0;
-                        const share = stats.totalContributed > 0 ? Math.round((amt / stats.totalContributed) * 100) : 0;
-                        return `<span class="member-chip"><span>${UI.esc(m)}</span><b class="tnum">${hide ? "****" : UI.fmtCompactNGN(amt)}</b>${stats.totalContributed > 0 ? `<small class="tnum">${share}%</small>` : ""}</span>`;
-                      }).join("")}
-                      ${stats.totalSpent > 0 ? `<span class="member-chip spent"><span>Spent</span><b class="tnum">-${hide ? "****" : UI.fmtCompactNGN(stats.totalSpent)}</b></span>` : ""}
-                    </div>
-                    <div class="two" style="margin-top:10px">
-                      <button class="btn small" data-fund-detail="${UI.esc(f.id)}">History &amp; Edit</button>
-                      <button class="btn small primary" data-fund-log="${UI.esc(f.id)}">+ Log Entry</button>
-                    </div>
+                    <b class="tnum" style="font-size:14.5px;color:var(--ok)">${hide ? "****" : UI.fmtNGN(stats.poolBalance)}</b>
+                    <span class="chev">${Icons("chev", 15)}</span>
                   </div>
                 `;
               }).join("")}
           </div>
 
-          <div class="h">
-            <span>Holding for Others <small>${holdingList.length} ${holdingList.length === 1 ? "person" : "people"}</small></span>
+          <div class="h" style="margin:20px 0 8px">
+            <span>Holding for Others <small class="tnum">${hide ? "****" : UI.fmtCompactNGN(holdingTotal)}</small></span>
             <button id="addHoldingBtn">+ Add person</button>
           </div>
           <div class="card">
             ${holdingList.length === 0
-              ? `<div class="empty">Keeping money safely for a friend or family member? Tap <b>+ Add person</b> to track every naira received &amp; returned.</div>`
+              ? `<div class="empty">No one added yet. Tap <b>+ Add person</b> to track money you keep for others.</div>`
               : holdingList.map((h) => {
                 const bal = calcHoldingBal(h);
                 const last = h.entries && h.entries.length ? h.entries[0] : null;
@@ -192,10 +165,10 @@ window.MoneyView = (() => {
                     <div class="ico-box ${bal > 0 ? "gold" : ""}">${Icons("users", 17)}</div>
                     <div class="what">
                       <b>${UI.esc(h.name)}</b>
-                      <span class="clamp1">${last ? `${last.type === "out" ? "Returned" : "Received"} ${UI.fmtDate(last.date)}` : "No entries yet"}${h.note ? ` · ${UI.esc(h.note)}` : ""}</span>
+                      <span class="clamp1">${last ? `${last.type === "out" ? "Returned" : "Received"} ${UI.fmtDate(last.date)}` : "Tap to log"}${h.note ? ` · ${UI.esc(h.note)}` : ""}</span>
                     </div>
                     ${bal > 0
-                      ? `<b class="tnum" style="font-size:14px;color:var(--gold)">${hide ? "****" : UI.fmtNGN(bal)}</b>`
+                      ? `<b class="tnum" style="font-size:14.5px;color:var(--gold)">${hide ? "****" : UI.fmtNGN(bal)}</b>`
                       : `<span class="tag ok">Settled</span>`}
                     <span class="chev">${Icons("chev", 15)}</span>
                   </div>
@@ -256,16 +229,10 @@ window.MoneyView = (() => {
     const addHoldBtn = root.querySelector("#addHoldingBtn");
     if (addHoldBtn) addHoldBtn.addEventListener("click", () => openHoldingEditSheet(null, app));
 
-    root.querySelectorAll("[data-fund-log]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const f = (Store.get().shared.funds || []).find((x) => x.id === btn.dataset.fundLog);
-        if (f) openFundEntrySheet(f, app);
-      });
-    });
-    root.querySelectorAll("[data-fund-detail]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const f = (Store.get().shared.funds || []).find((x) => x.id === btn.dataset.fundDetail);
-        if (f) openFundDetailSheet(f, app);
+    root.querySelectorAll("[data-fund]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const f = (Store.get().shared.funds || []).find((x) => x.id === row.dataset.fund);
+        if (f) openFundManageSheet(f, app);
       });
     });
     root.querySelectorAll("[data-hold]").forEach((row) => {
@@ -870,80 +837,25 @@ window.MoneyView = (() => {
     UI.openSheet("", (body, close) => renderBody(body, close));
   };
 
-  const openFundEntrySheet = (fund, app) => {
-    const members = Array.isArray(fund.members) && fund.members.length ? fund.members : [Store.get().profile.name || "You", "Friend"];
-    let mode = "contrib";
-    UI.openSheet(`
-      <h3>${UI.esc(fund.name)}</h3>
-      <p class="sheet-sub">Log a contribution from either partner, or record a business expense from the pool.</p>
-      <div class="seg" style="margin-bottom:8px">
-        <button type="button" class="on" data-fmode="contrib">+ Contribution</button>
-        <button type="button" data-fmode="expense">- Business Expense</button>
-      </div>
-      <div id="fmWhoWrap">
-        <label class="label">Who contributed?</label>
-        <select class="field" id="fmWho">
-          ${members.map((m) => `<option>${UI.esc(m)}</option>`).join("")}
-        </select>
-      </div>
-      <label class="label" id="fmAmtLbl">Contribution amount (₦)</label>
-      <input class="field tnum" id="fmAmt" type="number" inputmode="decimal" placeholder="e.g. 50000" />
-      <label class="label">Note (optional)</label>
-      <input class="field" id="fmNote" placeholder="e.g. January contribution / bought inventory" />
-      <div class="two">
-        <button class="btn" id="fmCancel">Cancel</button>
-        <button class="btn primary" id="fmSave">Save entry</button>
-      </div>
-    `, (body, close) => {
-      const whoWrap = body.querySelector("#fmWhoWrap");
-      const amtLbl = body.querySelector("#fmAmtLbl");
-      body.querySelectorAll("[data-fmode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          mode = btn.dataset.fmode;
-          body.querySelectorAll("[data-fmode]").forEach((b) => b.classList.remove("on"));
-          btn.classList.add("on");
-          whoWrap.classList.toggle("hidden", mode === "expense");
-          amtLbl.textContent = mode === "expense" ? "Expense amount from pool (₦)" : "Contribution amount (₦)";
-        });
-      });
-      body.querySelector("#fmCancel").addEventListener("click", close);
-      body.querySelector("#fmSave").addEventListener("click", () => {
-        const amt = Math.max(0, Math.round(Number(body.querySelector("#fmAmt").value) || 0));
-        if (amt <= 0) return UI.toast("Enter an amount greater than 0");
-        const who = body.querySelector("#fmWho").value;
-        const note = body.querySelector("#fmNote").value.trim();
-        Store.update((s) => {
-          const target = (s.shared.funds || []).find((x) => x.id === fund.id);
-          if (!target) return;
-          target.entries = Array.isArray(target.entries) ? target.entries : [];
-          target.entries.unshift({
-            id: UI.uid("fe"),
-            date: UI.todayKey(),
-            type: mode,
-            member: mode === "contrib" ? who : "",
-            amount: amt,
-            note
-          });
-        });
-        close();
-        UI.toast(mode === "expense" ? `Logged ${UI.fmtNGN(amt)} expense` : `Logged ${UI.fmtNGN(amt)} from ${who}`);
-        app.render();
-      });
-    });
-  };
-
-  const openFundDetailSheet = (fund, app) => {
+  const openFundManageSheet = (fund, app) => {
     const renderBody = (body, close) => {
       const latest = (Store.get().shared.funds || []).find((x) => x.id === fund.id) || fund;
       const stats = calcFundStats(latest);
       const entries = Array.isArray(latest.entries) ? latest.entries : [];
+      const members = Array.isArray(latest.members) && latest.members.length ? latest.members : [Store.get().profile.name || "You", "Friend"];
+      const pct = latest.target > 0 ? Math.min(100, Math.round((stats.totalContributed / latest.target) * 100)) : 0;
+      let mode = "contrib";
 
       body.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <h3>${UI.esc(latest.name)}</h3>
-          <button class="btn small" id="fdEdit">${Icons("edit", 14)} Edit</button>
+          <button class="btn small" id="fmEdit">${Icons("edit", 14)} Edit</button>
         </div>
-        <p class="sheet-sub">Pool balance: <b class="tnum" style="color:var(--ok)">${UI.fmtNGN(stats.poolBalance)}</b> · Contributed ${UI.fmtNGN(stats.totalContributed)}${stats.totalSpent > 0 ? ` · Spent ${UI.fmtNGN(stats.totalSpent)}` : ""}</p>
+        <p class="sheet-sub">
+          Pool: <b class="tnum" style="color:var(--ok)">${UI.fmtNGN(stats.poolBalance)}</b>
+          ${latest.target > 0 ? ` · Target ${UI.fmtCompactNGN(latest.target)} (${pct}%)` : ""}
+          ${stats.totalSpent > 0 ? ` · Spent ${UI.fmtCompactNGN(stats.totalSpent)}` : ""}
+        </p>
         <div class="card compact-list" style="margin-bottom:12px">
           ${stats.members.map((m) => {
             const amt = stats.byMember[m] || 0;
@@ -956,11 +868,28 @@ window.MoneyView = (() => {
             `;
           }).join("")}
         </div>
-        <div class="h" style="margin:10px 0 6px"><span>Contribution &amp; Expense Log</span><small>${entries.length}</small></div>
-        <div class="card compact-list">
-          ${entries.length === 0
-            ? `<div class="empty">No entries logged yet.</div>`
-            : entries.slice(0, 15).map((e) => `
+        <div class="seg" style="margin-bottom:8px">
+          <button type="button" class="on" data-fmode="contrib">+ Contribution</button>
+          <button type="button" data-fmode="expense">- Expense</button>
+        </div>
+        <div id="fmWhoWrap">
+          <label class="label">Who contributed?</label>
+          <select class="field" id="fmWho">
+            ${members.map((m) => `<option>${UI.esc(m)}</option>`).join("")}
+          </select>
+        </div>
+        <label class="label" id="fmAmtLbl">Contribution amount (₦)</label>
+        <input class="field tnum" id="fmAmt" type="number" inputmode="decimal" placeholder="e.g. 50000" />
+        <label class="label">Note (optional)</label>
+        <input class="field" id="fmNote" placeholder="e.g. Monthly contribution / stock" />
+        <div class="two">
+          <button class="btn" id="fmCancel">Close</button>
+          <button class="btn primary" id="fmSave">Save entry</button>
+        </div>
+        ${entries.length > 0 ? `
+          <div class="h" style="margin:16px 0 6px"><span>History</span><small>${entries.length}</small></div>
+          <div class="card compact-list">
+            ${entries.slice(0, 12).map((e) => `
               <div class="row">
                 <div class="what">
                   <b>${e.type === "expense" ? "Business Expense" : UI.esc(e.member || "Partner")} <span class="tnum" style="color:${e.type === "expense" ? "var(--warn)" : "var(--ok)"}">${e.type === "expense" ? "-" : "+"}${UI.fmtNGN(e.amount)}</span></b>
@@ -969,12 +898,56 @@ window.MoneyView = (() => {
                 <button class="icon-btn" data-fe-del="${UI.esc(e.id)}" aria-label="Delete entry">${Icons("trash", 15)}</button>
               </div>
             `).join("")}
-        </div>
+          </div>
+        ` : ""}
       `;
 
-      body.querySelector("#fdEdit").addEventListener("click", () => {
+      // Upgrade the dynamically rendered <select> to Steward's custom dropdown
+      const sel = body.querySelector("select.field");
+      if (sel) {
+        body.querySelectorAll("select.field").forEach((s) => { delete s.dataset.enhanced; });
+        UI.enhanceSelects(body);
+      }
+
+      const whoWrap = body.querySelector("#fmWhoWrap");
+      const amtLbl = body.querySelector("#fmAmtLbl");
+      body.querySelectorAll("[data-fmode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          mode = btn.dataset.fmode;
+          body.querySelectorAll("[data-fmode]").forEach((b) => b.classList.remove("on"));
+          btn.classList.add("on");
+          whoWrap.classList.toggle("hidden", mode === "expense");
+          amtLbl.textContent = mode === "expense" ? "Expense amount from pool (₦)" : "Contribution amount (₦)";
+        });
+      });
+
+      body.querySelector("#fmEdit").addEventListener("click", () => {
         close();
         setTimeout(() => openFundEditSheet(latest, app), 60);
+      });
+      body.querySelector("#fmCancel").addEventListener("click", close);
+
+      body.querySelector("#fmSave").addEventListener("click", () => {
+        const amt = Math.max(0, Math.round(Number(body.querySelector("#fmAmt").value) || 0));
+        if (amt <= 0) return UI.toast("Enter an amount greater than 0");
+        const who = body.querySelector("#fmWho").value;
+        const note = body.querySelector("#fmNote").value.trim();
+        Store.update((s) => {
+          const target = (s.shared.funds || []).find((x) => x.id === latest.id);
+          if (!target) return;
+          target.entries = Array.isArray(target.entries) ? target.entries : [];
+          target.entries.unshift({
+            id: UI.uid("fe"),
+            date: UI.todayKey(),
+            type: mode,
+            member: mode === "contrib" ? who : "",
+            amount: amt,
+            note
+          });
+        });
+        UI.toast(mode === "expense" ? `Logged ${UI.fmtNGN(amt)} expense` : `Logged ${UI.fmtNGN(amt)} from ${who}`);
+        app.render();
+        renderBody(body, close);
       });
 
       body.querySelectorAll("[data-fe-del]").forEach((btn) => {

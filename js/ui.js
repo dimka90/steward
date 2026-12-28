@@ -250,6 +250,6 @@ window.UI = (() => {
 
   return {
     esc, todayKey, weekKey, monthKey, daysAgoLabel, isFastingDay, greeting, daysTo2027,
-    fmtNGN, fmtCompactNGN, fmtUSD, fmtDate, toast, openSheet, closeSheet, confirm, initModals, uid
+    fmtNGN, fmtCompactNGN, fmtUSD, fmtDate, toast, openSheet, closeSheet, enhanceSelects, confirm, initModals, uid
   };
 })();
