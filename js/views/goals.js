@@ -247,7 +247,7 @@ window.GoalsView = (() => {
               <span style="font-size:11.5px;opacity:.85">Stomach: ${UI.esc(latest.stomach)} · Migraine: ${UI.esc(latest.migraine)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">
-              <div class="big tnum" style="margin:0">${latest.weight.toFixed(1)} kg <span style="font-size:14px;font-weight:500;opacity:.75">→ ${h.targetWeight} kg</span></div>
+              <div class="big tnum" style="margin:0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">${latest.weight.toFixed(1)} kg <span style="font-size:13.5px;font-weight:500;opacity:.8">→ ${h.targetWeight} kg</span></div>
               <button class="pill-btn solid" id="logHealthBtn">Log check-in</button>
             </div>
           </section>
@@ -266,7 +266,7 @@ window.GoalsView = (() => {
                 return `<div><i class="${isLast ? "latest" : ""}" style="height:${pct}%"></i><span>${r.weight.toFixed(1)}</span></div>`;
               }).join("")}
             </div>
-            <p class="note" style="margin-top:8px">Dropping belly weight (~1.5 kg/month) directly relieves hiatal hernia upward pressure, trims chest fat, and restores breathing for football.</p>
+            <p class="note" style="margin-top:10px">Steady ~1.5 kg/mo loss relieves hernia pressure and restores breathing for football.</p>
           </div>
           <div class="h">
             <span>Recent Check-Ins <small>${logs.length} logged</small></span>

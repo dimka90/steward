@@ -64,7 +64,7 @@ window.TodayView = (() => {
           <div style="min-width:0">
             <div class="bc-lbl">Available Balance <button class="eye-btn" id="toggleEye1" aria-label="Toggle privacy">${Icons(hide ? "eyeOff" : "eye", 15)}</button></div>
             <div class="bc-val tnum">${hide ? "****" : UI.fmtNGN(totalBal)}</div>
-            <div class="bc-sub">${totalBal === 0 ? "Tap + Split to log income, or tap card to set pocket balances" : `${st.tithePct}% Tithe first · Survival ${hide ? "****" : UI.fmtCompactNGN(survivalPocket.balance)}`}</div>
+            <div class="bc-sub">${totalBal === 0 ? "Tap + Split to log income, or tap card" : `${st.tithePct}% Tithe first · Survival ${hide ? "****" : UI.fmtCompactNGN(survivalPocket.balance)}`}</div>
           </div>
           <button class="bc-cta" id="quickSplitBtn">+ Split</button>
         </section>

@@ -766,11 +766,11 @@ window.MoreView = (() => {
     root.innerHTML = `
       <div class="view">
         <section class="hero">
-          <div class="kicker">Remote USD & Grant Engine</div>
-          <div class="big" style="font-size:24px">6 Surgical Touches / Week</div>
-          <p class="sub">Every Tue & Thu (30 min): send 3 sharp messages featuring agentdims, LintelFi, 10kobo & Lean 4 Lens.</p>
+          <div class="kicker">Remote USD &amp; Grant Engine</div>
+          <div class="big" style="font-size:22px">6 Touches / Week</div>
+          <p class="sub">Tue &amp; Thu · 3 surgical messages with live demos.</p>
           <div class="foot">
-            <span class="tnum">${sentThisWeek}/6 this week · ${totalSent} total sent</span>
+            <span class="tnum">${sentThisWeek}/6 this week · ${totalSent} total</span>
             <button class="pill-btn solid" id="addOutBtn">+ Log outreach</button>
           </div>
         </section>
@@ -789,7 +789,7 @@ window.MoreView = (() => {
                 <div class="row tap" data-out="${UI.esc(o.id)}">
                   <div class="what">
                     <b>${UI.esc(o.target)}</b>
-                    <span>${UI.esc(o.channel)} · ${UI.fmtDate(o.date)}${o.note ? ` — ${UI.esc(o.note)}` : ""}</span>
+                    <span class="clamp1">${UI.esc(o.channel)} · ${UI.fmtDate(o.date)}${o.note ? ` · ${UI.esc(o.note)}` : ""}</span>
                   </div>
                   <span class="tag ${cls}">${UI.esc(o.status)}</span>
                 </div>

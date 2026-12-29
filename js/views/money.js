@@ -183,7 +183,7 @@ window.MoneyView = (() => {
           <div class="floor-grid">
             ${floorItems.map((f) => `<button class="fl-tile tap" style="text-align:left" data-fl="${UI.esc(f.id)}"><span>${UI.esc(f.name)}</span><b class="tnum">${UI.fmtCompactNGN(f.amount)}</b></button>`).join("")}
           </div>
-          <p class="note">Tap any item to adjust. Never keep all money in one account — split every inflow the same day it lands.</p>
+          <p class="note">Tap any item to adjust your monthly baseline.</p>
         ` : `
           <div class="card" style="margin-top:10px">
             ${st.transactions.length === 0

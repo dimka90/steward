@@ -49,7 +49,7 @@ window.LearnView = (() => {
               <span class="tag ok">${l4.streak} day streak</span>
             </div>
             <div class="timer-clock" id="l4Clock">${Timers.fmt(displaySecs)}</div>
-            <div class="muted" style="font-size:12.5px">Hands-on proving in VS Code or NNG4 · Mon–Fri (195 hrs/yr)</div>
+            <div class="muted" style="font-size:var(--text-meta)">Hands-on proving · VS Code or NNG4</div>
             <div class="timer-acts">
               <button class="btn primary" id="l4Toggle">${isRunning ? `${Icons("pause", 16)} Pause` : `${Icons("play", 16)} Start ${goalMins}m`}</button>
               <button class="btn" id="l4Reset" aria-label="Reset timer">${Icons("refresh", 16)}</button>
@@ -202,6 +202,7 @@ window.LearnView = (() => {
       <div class="desk-cards">
         ${filtered.length === 0 ? `<div class="card"><div class="empty">No books marked "${UI.esc(bookFilter)}" yet.</div></div>` : filtered.map((b) => {
           const badgeCls = b.status === "Finished" ? "ok" : b.status === "Reading" ? "gold" : "plain";
+          const pct = b.status === "Finished" ? 100 : (b.progress || 0);
           return `
             <div class="goal-tile tap" data-book="${UI.esc(b.id)}">
               <div class="goal-top">
@@ -211,8 +212,11 @@ window.LearnView = (() => {
                 </div>
                 <span class="tag ${badgeCls}">${UI.esc(b.status)}</span>
               </div>
-              ${b.note ? `<div style="font-size:12.5px;color:var(--ink-2);margin-bottom:7px">${UI.esc(b.note)}</div>` : ""}
-              <div class="progress"><i style="width:${b.status === "Finished" ? 100 : (b.progress || 0)}%"></i></div>
+              <div class="goal-nums">
+                <span>Progress</span>
+                <b class="tnum">${pct}%</b>
+              </div>
+              <div class="progress"><i style="width:${pct}%"></i></div>
             </div>
           `;
         }).join("")}
@@ -333,12 +337,12 @@ window.LearnView = (() => {
           ? `<div class="empty">Log your weekly deep read or monthly agentdims/AI experiment.</div>`
           : st.aiLogs.map((item) => `
             <div class="row tap" data-ai="${UI.esc(item.id)}">
-              <div class="ico-box ${item.kind === "Build" ? "ok" : ""}">${Icons(item.kind === "Build" ? "cpu" : "book", 19)}</div>
+              <div class="ico-box ${item.kind === "Build" ? "ok" : ""}">${Icons(item.kind === "Build" ? "cpu" : "book", 18)}</div>
               <div class="what">
                 <b>${UI.esc(item.title)}</b>
-                <span>${UI.esc(item.kind)} · ${UI.fmtDate(item.date)}${item.note ? ` — ${UI.esc(item.note)}` : ""}</span>
+                <span class="clamp1">${UI.esc(item.kind)} · ${UI.fmtDate(item.date)}${item.note ? ` · ${UI.esc(item.note)}` : ""}</span>
               </div>
-              <span class="chev">${Icons("chev", 16)}</span>
+              <span class="chev">${Icons("chev", 15)}</span>
             </div>
           `).join("")}
       </div>

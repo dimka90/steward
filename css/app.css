@@ -118,9 +118,9 @@ main, .view, .card, .desk-grid, .desk-col { min-width: 0; max-width: 100%; }
 
 /* 3x3 compact Monthly Living Floor grid */
 .floor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.fl-tile { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
-.fl-tile span { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
-.fl-tile b { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink); margin-top: 2px; }
+.fl-tile { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; }
+.fl-tile span { display: block; font-size: var(--text-badge); color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-tile b { display: block; font-size: 0.9rem; font-weight: 700; color: var(--ink); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Next-up compact focus strip on Today */
 .focus-card {
@@ -195,14 +195,15 @@ header.home-head .page-title { display: none; }
 }
 .h small { color: var(--muted); font-weight: 500; font-size: var(--text-meta); }
 .h button { border: 0; background: none; color: var(--brand); font-weight: 600; font-size: var(--text-meta); padding: 0; white-space: nowrap; flex-shrink: 0; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.card { min-width: 0; max-width: 100%; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
 .pad { padding: 16px; }
-.row { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); min-width: 0; }
 .row:last-child { border-bottom: 0; }
 .row .what { flex: 1; min-width: 0; }
-.row .what > b { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-weight: 600; font-size: var(--text-body); line-height: 1.35; color: var(--ink); }
+.row .what > b { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-weight: 600; font-size: var(--text-body); line-height: 1.35; color: var(--ink); word-break: break-word; }
 .row .what > span { display: block; color: var(--muted); font-size: var(--text-meta); margin-top: 3px; line-height: 1.4; }
 .row .what > span.clamp1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row > .tnum, .row > .tag { flex-shrink: 0; white-space: nowrap; }
 .tap { cursor: pointer; transition: background .12s; }
 .tap:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
 .tap:active { background: var(--surface-2); }
