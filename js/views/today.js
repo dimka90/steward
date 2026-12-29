@@ -30,6 +30,20 @@ window.TodayView = (() => {
     const topPromise = callSummary.promises[0];
     const dueNames = callSummary.duePeople.slice(0, 2).map((d) => d.person.name).join(", ");
 
+    // Priority Tasks for Today (sorted P1 -> P4, overdue first)
+    const allTasks = Array.isArray(st.tasks) ? st.tasks : [];
+    const openTasks = allTasks
+      .filter((t) => !t.done)
+      .sort((a, b) => {
+        const aOver = a.due && a.due < today ? 0 : 1;
+        const bOver = b.due && b.due < today ? 0 : 1;
+        if (aOver !== bOver) return aOver - bOver;
+        return (Number(a.priority) || 4) - (Number(b.priority) || 4);
+      });
+    const overdueCount = openTasks.filter((t) => t.due && t.due < today).length;
+    const doneTodayTasks = allTasks.filter((t) => t.done && t.doneDate === today).length;
+    const visibleTasks = openTasks.slice(0, 5);
+
     // Single smart contextual ticker (zero stacked duplicate nudges)
     let ticker = { icon: "target", text: `${countdownLabel} · ${doneCount}/${totalAnchors} anchors done`, link: "2027", action: "goals", gold: false };
     if (fasting) {
@@ -89,6 +103,45 @@ window.TodayView = (() => {
           <button class="util-item" id="uIncome"><span class="u-ic">${Icons("briefcase", 18)}</span>Pipeline</button>
           <button class="util-item" id="uVisits"><span class="u-ic">${Icons("users", 18)}</span>Visits</button>
         </section>
+
+        <div class="h" style="margin:14px 0 8px">
+          <span>Today's Tasks <small class="tnum">${openTasks.length} open${doneTodayTasks ? ` · ${doneTodayTasks} done` : ""}</small></span>
+          <div style="display:flex;align-items:center;gap:12px">
+            ${overdueCount > 0 ? `<button id="rescheduleOverdueBtn" style="color:var(--warn)">Reschedule (${overdueCount})</button>` : ""}
+            <button id="addTaskBtn">+ Add task</button>
+          </div>
+        </div>
+        <div class="card">
+          ${visibleTasks.length === 0
+            ? `<div class="empty">No priority tasks yet. Tap <b>+ Add task</b> to plan your day by priority (P1–P4).</div>`
+            : visibleTasks.map((t) => {
+              const pr = Math.min(4, Math.max(1, Number(t.priority) || 4));
+              const isOver = t.due && t.due < today;
+              const isToday = !t.due || t.due === today;
+              const dueLabel = isOver ? UI.fmtDate(t.due) : isToday ? "Today" : UI.fmtDate(t.due);
+              const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+              const subDone = subs.filter((x) => x.done).length;
+              return `
+                <div class="row">
+                  <button class="check-btn p${pr}" data-tk-done="${UI.esc(t.id)}" aria-label="Complete ${UI.esc(t.title)}"></button>
+                  <div class="what tap" data-tk-open="${UI.esc(t.id)}">
+                    <b>${UI.esc(t.title)}</b>
+                    <div class="task-meta">
+                      <span class="task-due ${isOver ? "overdue" : isToday ? "today" : ""}">${Icons("calendar", 12)} ${UI.esc(dueLabel)}</span>
+                      ${pr < 4 ? `<span class="tnum" style="font-weight:700;color:${pr === 1 ? "#ef4444" : pr === 2 ? "#f59e0b" : "#3b82f6"}">P${pr}</span>` : ""}
+                      ${subs.length > 0 ? `<span class="tnum">${subDone}/${subs.length}</span>` : ""}
+                      <span class="task-cat">${UI.esc(t.category || "Inbox")}</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          ${openTasks.length > 5 ? `
+            <div class="row tap" id="viewAllTasksRow" style="justify-content:center;color:var(--brand);font-weight:600;font-size:var(--text-meta)">
+              View all ${openTasks.length} tasks ${Icons("chev", 14)}
+            </div>
+          ` : ""}
+        </div>
 
         <section class="focus-card">
           <div class="focus-head">
@@ -182,6 +235,45 @@ window.TodayView = (() => {
     root.querySelector("#uBooks").addEventListener("click", () => app.go("learn", { sub: "books" }));
     root.querySelector("#uIncome").addEventListener("click", () => app.openSub("income"));
     root.querySelector("#uVisits").addEventListener("click", () => app.openSub("people", { sub: "rhythm" }));
+
+    root.querySelector("#addTaskBtn").addEventListener("click", () => openTaskComposer(app));
+    const reschedBtn = root.querySelector("#rescheduleOverdueBtn");
+    if (reschedBtn) {
+      reschedBtn.addEventListener("click", () => {
+        Store.update((s) => {
+          (s.tasks || []).forEach((t) => {
+            if (!t.done && t.due && t.due < today) t.due = today;
+          });
+        });
+        UI.toast("Overdue tasks moved to Today");
+        app.render();
+      });
+    }
+    const allTasksRow = root.querySelector("#viewAllTasksRow");
+    if (allTasksRow) allTasksRow.addEventListener("click", () => openAllTasksSheet(app));
+
+    root.querySelectorAll("[data-tk-done]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        let title = "";
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === btn.dataset.tkDone);
+          if (!t) return;
+          title = t.title;
+          t.done = true;
+          t.doneDate = today;
+        });
+        if (title) UI.toast(`Done: ${title}`);
+        app.render();
+      });
+    });
+
+    root.querySelectorAll("[data-tk-open]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const t = (Store.get().tasks || []).find((x) => x.id === el.dataset.tkOpen);
+        if (t) openTaskDetailSheet(t, app);
+      });
+    });
 
     root.querySelector("#editTimeBtn").addEventListener("click", () => openTimeSheet(app));
 
@@ -468,6 +560,338 @@ window.TodayView = (() => {
         app.render();
       });
     });
+  };
+
+  const offsetDate = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return UI.todayKey(d);
+  };
+
+  const openTaskComposer = (app) => {
+    const dueCycle = [
+      { label: "Today", val: UI.todayKey() },
+      { label: "Tomorrow", val: offsetDate(1) },
+      { label: "Next Week", val: offsetDate(7) }
+    ];
+    const cats = ["Inbox", "Work", "Personal", "Faith", "Health", "Money"];
+    let dueIdx = 0;
+    let priority = 2; // Default P2 (High) so tasks stand out cleanly
+    let catIdx = 0;
+
+    UI.openSheet(`
+      <input class="composer-title" id="tkTitle" placeholder="What do you want to get done?" autocomplete="off" />
+      <textarea class="composer-sub" id="tkNote" rows="2" placeholder="Description or quick note..."></textarea>
+      <div class="composer-bar">
+        <div class="composer-chips">
+          <button type="button" class="cchip active" id="tkDueChip">${Icons("calendar", 14)} <span>Today</span></button>
+          <button type="button" class="cchip p2" id="tkPrChip">${Icons("flag", 14)} <span>P2</span></button>
+          <button type="button" class="cchip" id="tkCatChip"><span>Inbox</span></button>
+        </div>
+        <button type="button" class="composer-send" id="tkSend" aria-label="Add task">${Icons("send", 18)}</button>
+      </div>
+    `, (body, close) => {
+      const titleEl = body.querySelector("#tkTitle");
+      const dueChip = body.querySelector("#tkDueChip");
+      const prChip = body.querySelector("#tkPrChip");
+      const catChip = body.querySelector("#tkCatChip");
+
+      dueChip.addEventListener("click", () => {
+        dueIdx = (dueIdx + 1) % dueCycle.length;
+        dueChip.querySelector("span").textContent = dueCycle[dueIdx].label;
+      });
+      prChip.addEventListener("click", () => {
+        priority = priority >= 4 ? 1 : priority + 1;
+        prChip.className = `cchip ${priority < 4 ? `p${priority}` : ""}`;
+        prChip.querySelector("span").textContent = `P${priority}`;
+      });
+      catChip.addEventListener("click", () => {
+        catIdx = (catIdx + 1) % cats.length;
+        catChip.querySelector("span").textContent = cats[catIdx];
+      });
+
+      const submit = () => {
+        const title = titleEl.value.trim();
+        if (!title) return UI.toast("Type a task first");
+        const note = body.querySelector("#tkNote").value.trim();
+        Store.update((s) => {
+          s.tasks = Array.isArray(s.tasks) ? s.tasks : [];
+          s.tasks.unshift({
+            id: UI.uid("tk"),
+            title,
+            note,
+            priority,
+            due: dueCycle[dueIdx].val,
+            category: cats[catIdx],
+            done: false,
+            doneDate: "",
+            subtasks: [],
+            createdAt: UI.todayKey()
+          });
+        });
+        close();
+        UI.toast(`Added (P${priority})`);
+        app.render();
+      };
+
+      body.querySelector("#tkSend").addEventListener("click", submit);
+      titleEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); submit(); }
+      });
+    });
+  };
+
+  const openTaskDetailSheet = (task, app) => {
+    const dueCycle = [
+      { label: "Today", val: UI.todayKey() },
+      { label: "Tomorrow", val: offsetDate(1) },
+      { label: "Next Week", val: offsetDate(7) }
+    ];
+    const cats = ["Inbox", "Work", "Personal", "Faith", "Health", "Money"];
+
+    const renderBody = (body, close) => {
+      const latest = (Store.get().tasks || []).find((x) => x.id === task.id);
+      if (!latest) return close();
+      const pr = Math.min(4, Math.max(1, Number(latest.priority) || 4));
+      const today = UI.todayKey();
+      const isOver = latest.due && latest.due < today;
+      const dueLabel = !latest.due || latest.due === today ? "Today" : latest.due === offsetDate(1) ? "Tomorrow" : UI.fmtDate(latest.due);
+      const subs = Array.isArray(latest.subtasks) ? latest.subtasks : [];
+
+      body.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+          <span class="tag plain">${UI.esc(latest.category || "Inbox")}</span>
+          <button class="icon-btn" id="tdDel" aria-label="Delete task" style="color:var(--warn)">${Icons("trash", 17)}</button>
+        </div>
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <button class="check-btn p${pr} ${latest.done ? "on" : ""}" id="tdDone" style="margin-top:6px" aria-label="Toggle task complete">${latest.done ? Icons("check", 13) : ""}</button>
+          <div style="flex:1;min-width:0">
+            <input class="composer-title" id="tdTitle" value="${UI.esc(latest.title)}" />
+            <textarea class="composer-sub" id="tdNote" rows="2" placeholder="Add a description or note...">${UI.esc(latest.note || "")}</textarea>
+          </div>
+        </div>
+        <div class="composer-chips" style="margin:6px 0 12px">
+          <button type="button" class="cchip ${isOver ? "p1" : "active"}" id="tdDue">${Icons("calendar", 14)} <span>${UI.esc(dueLabel)}</span></button>
+          <button type="button" class="cchip ${pr < 4 ? `p${pr}` : ""}" id="tdPr">${Icons("flag", 14)} <span>Priority P${pr}</span></button>
+          <button type="button" class="cchip" id="tdCat"><span>${UI.esc(latest.category || "Inbox")}</span></button>
+        </div>
+        ${subs.length > 0 ? `
+          <div class="card compact-list" style="margin-bottom:8px">
+            ${subs.map((st) => `
+              <div class="row ${st.done ? "done" : ""}">
+                <button class="check-btn ${st.done ? "on" : ""}" data-sub-tog="${UI.esc(st.id)}">${st.done ? Icons("check", 12) : ""}</button>
+                <div class="what"><b>${UI.esc(st.title)}</b></div>
+                <button class="icon-btn" data-sub-del="${UI.esc(st.id)}" aria-label="Remove sub-task">${Icons("close", 14)}</button>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+        <div class="subtask-add">
+          ${Icons("plus", 15)}
+          <input id="tdSubIn" placeholder="Add sub-task and press Enter..." />
+          <button type="button" class="btn small" id="tdSubBtn">Add</button>
+        </div>
+        <div class="two" style="margin-top:14px">
+          <button class="btn" id="tdClose">Close</button>
+          <button class="btn primary" id="tdSave">Save changes</button>
+        </div>
+      `;
+
+      const persistFields = () => {
+        const title = body.querySelector("#tdTitle").value.trim() || latest.title;
+        const note = body.querySelector("#tdNote").value.trim();
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (t) { t.title = title; t.note = note; }
+        });
+      };
+
+      body.querySelector("#tdDone").addEventListener("click", () => {
+        persistFields();
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (t) { t.done = !t.done; t.doneDate = t.done ? UI.todayKey() : ""; }
+        });
+        app.render();
+        renderBody(body, close);
+      });
+
+      body.querySelector("#tdDue").addEventListener("click", () => {
+        persistFields();
+        const curIdx = dueCycle.findIndex((d) => d.val === latest.due);
+        const nextDue = dueCycle[(curIdx + 1) % dueCycle.length].val;
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (t) t.due = nextDue;
+        });
+        app.render();
+        renderBody(body, close);
+      });
+
+      body.querySelector("#tdPr").addEventListener("click", () => {
+        persistFields();
+        const nextPr = pr >= 4 ? 1 : pr + 1;
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (t) t.priority = nextPr;
+        });
+        app.render();
+        renderBody(body, close);
+      });
+
+      body.querySelector("#tdCat").addEventListener("click", () => {
+        persistFields();
+        const idx = cats.indexOf(latest.category || "Inbox");
+        const nextCat = cats[(idx + 1) % cats.length];
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (t) t.category = nextCat;
+        });
+        app.render();
+        renderBody(body, close);
+      });
+
+      const addSub = () => {
+        const subTitle = body.querySelector("#tdSubIn").value.trim();
+        if (!subTitle) return;
+        persistFields();
+        Store.update((s) => {
+          const t = (s.tasks || []).find((x) => x.id === latest.id);
+          if (!t) return;
+          t.subtasks = Array.isArray(t.subtasks) ? t.subtasks : [];
+          t.subtasks.push({ id: UI.uid("st"), title: subTitle, done: false });
+        });
+        app.render();
+        renderBody(body, close);
+      };
+      body.querySelector("#tdSubBtn").addEventListener("click", addSub);
+      body.querySelector("#tdSubIn").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); addSub(); }
+      });
+
+      body.querySelectorAll("[data-sub-tog]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          persistFields();
+          Store.update((s) => {
+            const t = (s.tasks || []).find((x) => x.id === latest.id);
+            const sub = t && (t.subtasks || []).find((x) => x.id === btn.dataset.subTog);
+            if (sub) sub.done = !sub.done;
+          });
+          app.render();
+          renderBody(body, close);
+        });
+      });
+
+      body.querySelectorAll("[data-sub-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          persistFields();
+          Store.update((s) => {
+            const t = (s.tasks || []).find((x) => x.id === latest.id);
+            if (t) t.subtasks = (t.subtasks || []).filter((x) => x.id !== btn.dataset.subDel);
+          });
+          app.render();
+          renderBody(body, close);
+        });
+      });
+
+      body.querySelector("#tdDel").addEventListener("click", async () => {
+        const ok = await UI.confirm({ title: "Delete task?", text: `Delete "${latest.title}"?`, yes: "Delete", danger: true });
+        if (!ok) return;
+        Store.update((s) => { s.tasks = (s.tasks || []).filter((x) => x.id !== latest.id); });
+        close();
+        UI.toast("Task deleted");
+        app.render();
+      });
+
+      body.querySelector("#tdClose").addEventListener("click", close);
+      body.querySelector("#tdSave").addEventListener("click", () => {
+        persistFields();
+        close();
+        UI.toast("Task saved");
+        app.render();
+      });
+    };
+
+    UI.openSheet("", (body, close) => renderBody(body, close));
+  };
+
+  const openAllTasksSheet = (app) => {
+    const today = UI.todayKey();
+    const renderBody = (body, close) => {
+      const tasks = Array.isArray(Store.get().tasks) ? Store.get().tasks : [];
+      const open = tasks.filter((t) => !t.done).sort((a, b) => (Number(a.priority) || 4) - (Number(b.priority) || 4));
+      const done = tasks.filter((t) => t.done).slice(0, 8);
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+          <h3>All Tasks (${open.length})</h3>
+          <button class="btn small primary" id="atAdd">+ Add</button>
+        </div>
+        <div class="card">
+          ${open.length === 0 ? `<div class="empty">All caught up!</div>` : open.map((t) => {
+            const pr = Math.min(4, Math.max(1, Number(t.priority) || 4));
+            return `
+              <div class="row">
+                <button class="check-btn p${pr}" data-at-done="${UI.esc(t.id)}"></button>
+                <div class="what tap" data-at-open="${UI.esc(t.id)}">
+                  <b>${UI.esc(t.title)}</b>
+                  <span>${UI.esc(t.due === today ? "Today" : UI.fmtDate(t.due || today))} · P${pr} · ${UI.esc(t.category || "Inbox")}</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        ${done.length > 0 ? `
+          <div class="h" style="margin:14px 0 6px"><span>Completed</span><button id="atClearDone">Clear</button></div>
+          <div class="card">
+            ${done.map((t) => `
+              <div class="row done">
+                <button class="check-btn on" data-at-undo="${UI.esc(t.id)}">${Icons("check", 12)}</button>
+                <div class="what"><b>${UI.esc(t.title)}</b></div>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+      `;
+      body.querySelector("#atAdd").addEventListener("click", () => {
+        close();
+        setTimeout(() => openTaskComposer(app), 60);
+      });
+      body.querySelectorAll("[data-at-done]").forEach((b) => {
+        b.addEventListener("click", () => {
+          Store.update((s) => {
+            const t = (s.tasks || []).find((x) => x.id === b.dataset.atDone);
+            if (t) { t.done = true; t.doneDate = today; }
+          });
+          app.render();
+          renderBody(body, close);
+        });
+      });
+      body.querySelectorAll("[data-at-undo]").forEach((b) => {
+        b.addEventListener("click", () => {
+          Store.update((s) => {
+            const t = (s.tasks || []).find((x) => x.id === b.dataset.atUndo);
+            if (t) { t.done = false; t.doneDate = ""; }
+          });
+          app.render();
+          renderBody(body, close);
+        });
+      });
+      body.querySelectorAll("[data-at-open]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const t = (Store.get().tasks || []).find((x) => x.id === el.dataset.atOpen);
+          if (t) { close(); setTimeout(() => openTaskDetailSheet(t, app), 60); }
+        });
+      });
+      const clr = body.querySelector("#atClearDone");
+      if (clr) {
+        clr.addEventListener("click", () => {
+          Store.update((s) => { s.tasks = (s.tasks || []).filter((t) => !t.done); });
+          app.render();
+          renderBody(body, close);
+        });
+      }
+    };
+    UI.openSheet("", (body, close) => renderBody(body, close));
   };
 
   return { render };

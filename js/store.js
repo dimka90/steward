@@ -51,6 +51,7 @@ window.Store = (() => {
       { id: "an_night", title: "Night Prayer Before Sleep", slot: "9:45 – 10:05 PM", duration: "20m", note: "Commit the day, healing, dreams & loved ones to God." }
     ],
     dailyChecks: {},
+    tasks: [],
     tithePct: 10,
     pockets: [
       { id: "pk_tithe", name: "Tithe (Firstfruits)", pct: 10, balance: 0, monthlyTarget: 0, isTithe: true, note: "Always 10% first on every inflow." },
@@ -178,6 +179,7 @@ window.Store = (() => {
     if (!Array.isArray(out.identities) || out.identities.length === 0) out.identities = base.identities;
     if (!Array.isArray(out.timeBudget)) out.timeBudget = base.timeBudget;
     if (!Array.isArray(out.anchors)) out.anchors = base.anchors;
+    if (!Array.isArray(out.tasks)) out.tasks = [];
     if (!Array.isArray(out.pockets)) out.pockets = base.pockets;
     if (!Array.isArray(out.livingFloor) || out.livingFloor.length === 0) out.livingFloor = base.livingFloor;
     if (!Array.isArray(out.goals)) out.goals = base.goals;
