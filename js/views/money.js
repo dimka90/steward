@@ -114,7 +114,7 @@ window.MoneyView = (() => {
               <button class="pk-tile ${p.isTithe ? "tithe" : ""}" data-pocket="${UI.esc(p.id)}">
                 <div class="pt-top">
                   <span class="pt-name">${UI.esc(p.name.replace(" (Firstfruits)", ""))}</span>
-                  <span class="tag ${p.isTithe ? "gold" : "plain"}">${p.isTithe ? `${st.tithePct}%` : `${p.pct}%`}</span>
+                  <span class="pt-pct tnum">${p.isTithe ? `${st.tithePct}%` : `${p.pct}%`}</span>
                 </div>
                 <div class="pt-val tnum">${hide ? "****" : UI.fmtNGN(p.balance)}</div>
                 <div class="pt-sub">${p.isTithe ? "Firstfruits · Tap" : (p.monthlyTarget ? `Goal ${UI.fmtCompactNGN(p.monthlyTarget)}/mo` : "Tap to manage")}</div>

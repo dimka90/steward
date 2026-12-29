@@ -101,20 +101,22 @@ main, .view, .card, .desk-grid, .desk-col { min-width: 0; max-width: 100%; }
 .desk-grid { display: block; }
 .desk-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
-/* 2x3 compact pocket grid — all 6 pockets visible on one phone screen with zero scrolling */
-.pocket-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+/* 2x3 compact pocket grid — crisp alignment, generous name space, zero yellow tint */
+.pocket-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 8px; }
 .pk-tile {
   min-width: 0; width: 100%; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-  padding: 10px 11px; text-align: left; box-shadow: var(--shadow); transition: border-color .15s;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 15px;
+  padding: 13px 13px; text-align: left; box-shadow: var(--shadow);
+  transition: border-color .15s, background .15s;
 }
 .pk-tile:hover { border-color: var(--line-2); }
-.pk-tile.tithe { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: color-mix(in srgb, var(--gold-soft) 32%, var(--surface)); }
-.pk-tile .pt-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
-.pk-tile .pt-name { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-.pk-tile .tag { flex-shrink: 0; }
-.pk-tile .pt-val { font-size: 15.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); line-height: 1.2; }
-.pk-tile .pt-sub { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tile.tithe { border-color: color-mix(in srgb, var(--brand) 48%, var(--line)); background: color-mix(in srgb, var(--brand-soft) 38%, var(--surface)); }
+.pk-tile .pt-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 6px; min-width: 0; }
+.pk-tile .pt-name { font-size: 0.84rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.pk-tile .pt-pct { font-size: 0.72rem; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+.pk-tile.tithe .pt-pct { color: var(--brand); }
+.pk-tile .pt-val { font-size: 1.05rem; font-weight: 700; letter-spacing: -.02em; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tile .pt-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 3x3 compact Monthly Living Floor grid */
 .floor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
@@ -275,8 +277,8 @@ header.home-head .page-title { display: none; }
 .wealth-wrap { margin-top: 6px; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
 .wealth-top {
   background: linear-gradient(135deg, var(--mint-a), var(--mint-b));
-  color: var(--mint-ink); padding: 15px 16px 14px; position: relative; overflow: hidden;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end;
+  color: var(--mint-ink); padding: 16px 16px 15px; position: relative; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: start;
 }
 .wealth-top::after {
   content: ""; position: absolute; right: -30px; top: -30px; width: 130px; height: 130px; border-radius: 50%;
@@ -289,7 +291,7 @@ header.home-head .page-title { display: none; }
 .wealth-right .r-val { font-size: 14px; font-weight: 700; margin-top: 3px; display: inline-flex; align-items: center; gap: 2px; color: #fde68a; }
 .wealth-tithe-btn {
   border: 0; background: none; padding: 2px 4px; margin: 2px -4px 0 0; border-radius: 8px;
-  font-size: 14.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; color: #fde68a;
+  font-size: 14.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; color: #a7f3d0;
   transition: background .15s;
 }
 .wealth-tithe-btn:hover { background: rgba(255, 255, 255, .14); }
@@ -408,8 +410,8 @@ header.home-head .page-title { display: none; }
 .row.done .what > b { text-decoration: line-through; color: var(--muted); }
 
 /* Progress & icon box */
-.progress { height: 6px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--gold)); border-radius: 4px; transition: width .25s ease; }
+.progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), #2dd4bf); border-radius: 999px; transition: width .25s ease; }
 
 .ico-box {
   width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
@@ -538,11 +540,11 @@ textarea.field { min-height: 86px; resize: vertical; line-height: 1.5; }
 .goal-nums b { color: var(--ink); font-weight: 700; }
 
 /* Weight mini chart */
-.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 70px; margin-top: 8px; align-items: end; }
-.bars div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bars i { width: 100%; max-width: 28px; border-radius: 6px 6px 3px 3px; background: var(--brand); min-height: 6px; opacity: .88; }
-.bars i.latest { background: var(--gold); opacity: 1; }
-.bars i.ghost { background: var(--surface-2); opacity: 1; }
+.bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 76px; margin-top: 6px; align-items: end; }
+.bars div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 5px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bars i { width: 100%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--brand) 48%, var(--surface-2)); min-height: 6px; }
+.bars i.latest { background: var(--brand); }
+.bars i.ghost { background: var(--surface-2); }
 
 .compact-list .row { padding: 9px 14px; }
 .sheet-sticky { position: sticky; bottom: -20px; background: var(--surface); padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid var(--line); }

@@ -50,8 +50,8 @@ window.GoalsView = (() => {
           <button class="pill-btn solid" id="addGoalBtn">+ Add goal</button>
         </div>
         <div class="sub tnum" style="margin-bottom:10px;font-size:12.5px">≈ ${UI.fmtUSD(totalSaved, rate)} / ${UI.fmtUSD(totalTarget, rate)} USD</div>
-        <div style="height:5px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden">
-          <i style="display:block;height:100%;width:${pct}%;background:#fde68a;border-radius:4px"></i>
+        <div style="height:5px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden">
+          <i style="display:block;height:100%;width:${pct}%;background:#a7f3d0;border-radius:999px"></i>
         </div>
       </section>
 
@@ -242,13 +242,13 @@ window.GoalsView = (() => {
       <div class="desk-grid" style="margin-top:10px">
         <div class="desk-col">
           <section class="hero" style="margin-top:0">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <div class="kicker">Weight & Recovery</div>
-              <span style="font-size:11.5px;opacity:.85">Stomach: ${UI.esc(latest.stomach)} · Migraine: ${UI.esc(latest.migraine)}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">
-              <div class="big tnum" style="margin:0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">${latest.weight.toFixed(1)} kg <span style="font-size:13.5px;font-weight:500;opacity:.8">→ ${h.targetWeight} kg</span></div>
-              <button class="pill-btn solid" id="logHealthBtn">Log check-in</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <div style="min-width:0">
+                <div class="kicker">Weight &amp; Recovery</div>
+                <div class="big tnum" style="margin:4px 0 3px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">${latest.weight.toFixed(1)} kg <span style="font-size:13.5px;font-weight:500;opacity:.8">→ ${h.targetWeight} kg</span></div>
+                <div class="sub" style="font-size:12.5px">Stomach: ${UI.esc(latest.stomach)} · Migraine: ${UI.esc(latest.migraine)}</div>
+              </div>
+              <button class="pill-btn solid" id="logHealthBtn" style="flex-shrink:0">Log check-in</button>
             </div>
           </section>
 
