@@ -46,10 +46,10 @@ window.GoalsView = (() => {
           <span class="tnum" style="font-size:12px;font-weight:700;opacity:.85">${pct}%</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0 6px">
-          <div class="big tnum" style="margin:0">${UI.fmtCompactNGN(totalSaved)} <span style="font-size:14px;font-weight:500;opacity:.75">/ ${UI.fmtCompactNGN(totalTarget)}</span></div>
+          <div class="big tnum" style="margin:0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">${UI.fmtCompactNGN(totalSaved)} <span style="font-size:13.5px;font-weight:500;opacity:.8">/ ${UI.fmtCompactNGN(totalTarget)}</span></div>
           <button class="pill-btn solid" id="addGoalBtn">+ Add goal</button>
         </div>
-        <div class="sub tnum" style="margin-bottom:10px">≈ ${UI.fmtUSD(totalSaved, rate)} / ${UI.fmtUSD(totalTarget, rate)} USD</div>
+        <div class="sub tnum" style="margin-bottom:10px;font-size:12.5px">≈ ${UI.fmtUSD(totalSaved, rate)} / ${UI.fmtUSD(totalTarget, rate)} USD</div>
         <div style="height:5px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden">
           <i style="display:block;height:100%;width:${pct}%;background:#fde68a;border-radius:4px"></i>
         </div>
@@ -73,10 +73,9 @@ window.GoalsView = (() => {
                 <span class="tag ${done ? "ok" : "brand"}">${done ? "Funded" : `${gp}%`}</span>
               </div>
               <div class="goal-nums">
-                <span>Saved <b>${UI.fmtNGN(g.saved)}</b></span>
-                <span>Target ${UI.fmtNGN(g.target)}</span>
+                <span>Saved <b class="tnum">${UI.fmtNGN(g.saved)}</b></span>
+                <span class="tnum">of ${UI.fmtNGN(g.target)}</span>
               </div>
-              ${g.note ? `<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${UI.esc(g.note)}</div>` : ""}
               <div class="progress"><i style="width:${gp}%"></i></div>
             </div>
           `;
