@@ -189,8 +189,9 @@ window.UI = (() => {
     scrim.classList.add("open");
     sheet.classList.add("open");
     if (bindFn) bindFn(body, closeSheet);
-    const firstCtrl = body.querySelector("input:not([type=hidden]), textarea, .cselect-btn, button");
-    if (firstCtrl) setTimeout(() => firstCtrl.focus({ preventScroll: true }), 50);
+    // Keep keyboard/a11y focus inside the sheet WITHOUT triggering the mobile virtual keyboard on inputs
+    const closeBtn = document.getElementById("sheetCloseBtn");
+    if (closeBtn) setTimeout(() => closeBtn.focus({ preventScroll: true }), 50);
   };
 
   const closeSheet = () => {
