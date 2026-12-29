@@ -163,22 +163,13 @@ window.TodayView = (() => {
           <div class="tb-wrap">
             <div class="tb-head">
               <div class="tb-title">
-                <span>24-Hour Budget</span>
-                <span class="tag ${Math.abs(totalHrs - 24) < 0.05 ? "ok" : "warn"} tnum">${totalHrs.toFixed(2).replace(/\.00$/, "")}h / 24h</span>
+                <span id="tbActiveLbl">24-Hour Budget</span>
+                <span class="tag ${Math.abs(totalHrs - 24) < 0.05 ? "ok" : "warn"} tnum" id="tbTotalTag">${totalHrs.toFixed(2).replace(/\.00$/, "")}h</span>
               </div>
               <button class="tb-edit" id="editTimeBtn">Customize</button>
             </div>
             <div class="time-bar" id="timeBar" role="img" aria-label="Daily 24-hour budget">
-              ${st.timeBudget.map((b) => `<button type="button" class="tb-seg" data-tbid="${UI.esc(b.id)}" style="flex:${Math.max(0.25, Number(b.hours) || 0)};background:${b.color}" title="${UI.esc(b.label)}: ${b.hours}h" aria-label="${UI.esc(b.label)} ${b.hours} hours"></button>`).join("")}
-            </div>
-            <div class="tb-legend" id="timeLegend">
-              ${st.timeBudget.filter((b) => (Number(b.hours) || 0) > 0).map((b) => `
-                <button type="button" class="tb-item" data-tbid="${UI.esc(b.id)}">
-                  <i style="background:${b.color}"></i>
-                  <span>${UI.esc(b.label)}</span>
-                  <b class="tnum">${b.hours}h</b>
-                </button>
-              `).join("")}
+              ${st.timeBudget.map((b) => `<button type="button" class="tb-seg" data-tbid="${UI.esc(b.id)}" data-tblbl="${UI.esc(b.label)}" data-tbhrs="${b.hours}" style="flex:${Math.max(0.25, Number(b.hours) || 0)};background:${b.color}" title="${UI.esc(b.label)}: ${b.hours}h" aria-label="${UI.esc(b.label)} ${b.hours} hours"></button>`).join("")}
             </div>
           </div>
         </section>
@@ -277,20 +268,25 @@ window.TodayView = (() => {
 
     root.querySelector("#editTimeBtn").addEventListener("click", () => openTimeSheet(app));
 
-    // Interactive highlight when tapping/clicking any 24h budget segment or legend pill
+    // Tap any bar segment to peek its label + hours right in the header (zero extra height)
     let activeTb = null;
     const tbWrap = root.querySelector(".tb-wrap");
+    const tbLbl = root.querySelector("#tbActiveLbl");
+    const tbTag = root.querySelector("#tbTotalTag");
+    const defaultTotalText = `${totalHrs.toFixed(2).replace(/\.00$/, "")}h`;
     if (tbWrap) {
-      const syncTb = () => {
-        tbWrap.classList.toggle("has-active", !!activeTb);
-        tbWrap.querySelectorAll("[data-tbid]").forEach((el) => {
-          el.classList.toggle("active", el.dataset.tbid === activeTb);
-        });
-      };
       tbWrap.querySelectorAll("[data-tbid]").forEach((el) => {
         el.addEventListener("click", () => {
           activeTb = activeTb === el.dataset.tbid ? null : el.dataset.tbid;
-          syncTb();
+          tbWrap.classList.toggle("has-active", !!activeTb);
+          tbWrap.querySelectorAll("[data-tbid]").forEach((s) => s.classList.toggle("active", s.dataset.tbid === activeTb));
+          if (activeTb) {
+            tbLbl.textContent = el.dataset.tblbl;
+            tbTag.textContent = `${el.dataset.tbhrs}h`;
+          } else {
+            tbLbl.textContent = "24-Hour Budget";
+            tbTag.textContent = defaultTotalText;
+          }
         });
       });
     }

@@ -33,13 +33,13 @@ window.Store = (() => {
       history: []
     },
     timeBudget: [
-      { id: "tb_sleep", label: "Sleep", hours: 7.5, color: "#2d4f41" },
-      { id: "tb_spirit", label: "Spirit & Body", hours: 2.5, color: "#115e43" },
-      { id: "tb_meals", label: "Meals & Rest", hours: 2.5, color: "#7aa692" },
-      { id: "tb_work", label: "Deep Work", hours: 5.5, color: "#b8841c" },
-      { id: "tb_lean", label: "Lean 4", hours: 0.75, color: "#288464" },
-      { id: "tb_people", label: "People", hours: 2.0, color: "#d6a442" },
-      { id: "tb_buffer", label: "Buffer", hours: 3.25, color: "#b7c9bf" }
+      { id: "tb_sleep", label: "Sleep", hours: 7.5, color: "#334155" },
+      { id: "tb_spirit", label: "Spirit & Body", hours: 2.5, color: "#10b981" },
+      { id: "tb_meals", label: "Meals & Rest", hours: 2.5, color: "#14b8a6" },
+      { id: "tb_work", label: "Deep Work", hours: 5.5, color: "#38bdf8" },
+      { id: "tb_lean", label: "Lean 4", hours: 0.75, color: "#6366f1" },
+      { id: "tb_people", label: "People", hours: 2.0, color: "#a78bfa" },
+      { id: "tb_buffer", label: "Buffer", hours: 3.25, color: "#475569" }
     ],
     anchors: [
       { id: "an_morning", title: "Abide Quiet Time & Bible", slot: "Morning · 6:00 AM", duration: "60m", note: "Phone on airplane mode. Read, Speak It & pray first." },
@@ -177,7 +177,13 @@ window.Store = (() => {
     if (!Array.isArray(out.calls.promises)) out.calls.promises = [];
     out.timerState = { ...base.timerState, ...(saved.timerState || {}) };
     if (!Array.isArray(out.identities) || out.identities.length === 0) out.identities = base.identities;
-    if (!Array.isArray(out.timeBudget)) out.timeBudget = base.timeBudget;
+    if (!Array.isArray(out.timeBudget)) {
+      out.timeBudget = base.timeBudget;
+    } else {
+      // Refresh legacy muddy/yellow default bar colors while preserving custom hours
+      const paletteById = Object.fromEntries(base.timeBudget.map((b) => [b.id, b.color]));
+      out.timeBudget = out.timeBudget.map((b) => (paletteById[b.id] ? { ...b, color: paletteById[b.id] } : b));
+    }
     if (!Array.isArray(out.anchors)) out.anchors = base.anchors;
     if (!Array.isArray(out.tasks)) out.tasks = [];
     if (!Array.isArray(out.pockets)) out.pockets = base.pockets;
